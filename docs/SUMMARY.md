@@ -117,6 +117,7 @@
 * [Digest](manual/object/ifs/Digest.md)
 * [Dir](manual/object/ifs/Dir.md)
 * [DirEntry](manual/object/ifs/DirEntry.md)
+* [DnsResolver](manual/object/ifs/DnsResolver.md)
 * [ECDH](manual/object/ifs/ECDH.md)
 * [Event](manual/object/ifs/Event.md)
 * [EventEmitter](manual/object/ifs/EventEmitter.md)
