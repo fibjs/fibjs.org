@@ -2,14 +2,13 @@
 [File](File.md) Stats watcher [object](object.md)
 
 A StatsWatcher polls the status of one file on a timer, detects changes and
-reports them as `(curStat, prevStat)` pairs, the same model as Node.js
-[fs.watchFile](../../module/ifs/fs.md#watchFile). It is obtained from `[fs.watchFile](../../module/ifs/fs.md#watchFile)(target[, options], listener)`
+reports them as `(curStat, prevStat)` pairs. It is obtained from `fs.watchFile(target[, options], listener)`
 and stops with close()/stop() or `fs.unwatchFile(target)`.
 
 Concepts:
 
 - **Polling**: the watcher calls stat on the target every `interval`
-  milliseconds (default 5007, the Node.js default; values below 20 fall back
+  milliseconds (default 5007; values below 20 fall back
   to that default) and claims the [process](../../module/ifs/process.md) as long as it is active. It does not
   use inotify-style events, so a fast change can be missed between polls and a
   slow file system delays the report.
@@ -305,7 +304,7 @@ fs.rmSync(dir, {
 StatsWatcher.stop();
 ```
 
-An alias with the Node.js-style name; the behavior is exactly close().
+An alias of close(); the behavior is exactly the same.
 
 Example — stop with the alias:
 
@@ -387,7 +386,7 @@ Returns:
 * StatsWatcher, returns the StatsWatcher itself
 
 Drops one hold on the [process](../../module/ifs/process.md); once no hold is left fibjs may exit even
-while the watcher is active, which is the Node.js `unref()` semantics. The
+while the watcher is active, which is the `unref()` semantics. The
 timer keeps running until close() when the [process](../../module/ifs/process.md) stays alive. Returns
 the watcher itself.
 
@@ -438,11 +437,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object StatsWatcher.on(Object map);
+Object StatsWatcher.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -482,22 +481,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object StatsWatcher.addListener(Object map);
+Object StatsWatcher.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -582,11 +581,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object StatsWatcher.prependListener(Object map);
+Object StatsWatcher.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -619,11 +618,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object StatsWatcher.once(Object map);
+Object StatsWatcher.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -654,11 +653,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object StatsWatcher.prependOnceListener(Object map);
+Object StatsWatcher.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -720,11 +719,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object StatsWatcher.off(Object map);
+Object StatsWatcher.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -749,7 +748,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -764,22 +763,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object StatsWatcher.removeListener(Object map);
+Object StatsWatcher.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -833,8 +832,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -856,32 +854,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-StatsWatcher.setMaxListeners(Integer n);
+EventEmitter StatsWatcher.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer StatsWatcher.getMaxListeners();
+Integer StatsWatcher.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -993,7 +1016,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit
@@ -1079,7 +1102,7 @@ event StatsWatcher.change();
 ```
 
 The listener receives the current [Stat](Stat.md) and the previous [Stat](Stat.md), in that
-order, matching the Node.js [fs.watchFile](../../module/ifs/fs.md#watchFile) callback. The first invocation
+order, the same shape [fs.watchFile](../../module/ifs/fs.md#watchFile) passes. The first invocation
 always happens (with a zero previous [Stat](Stat.md)) on the first poll; later ones
 only when mtime changed. Attaching with `on('change', fn)` behaves exactly
 like passing the listener to [fs.watchFile](../../module/ifs/fs.md#watchFile).

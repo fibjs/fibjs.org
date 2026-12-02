@@ -6,7 +6,7 @@ every member that compares values uses strict equality
 It is the strict counterpart of the [assert](assert.md) [module](module.md): `equal`/`notEqual` compare with
 `===`/`!==` and `deepEqual`/`notDeepEqual` compare deeply with strict leaf values, while
 every other member (`ok`, `throws`, `rejects`, `property`, ...) behaves exactly like its
-[assert](assert.md) counterpart. Prefer this [module](module.md) for new code, as Node.js does.
+[assert](assert.md) counterpart. Prefer this [module](module.md) for new code.
 
 Main capabilities:
 
@@ -105,8 +105,8 @@ Notes:
 - `strict.ok` is the loose [assert](assert.md) [module](module.md) [object](../../object/ifs/object.md) itself (`strict.ok === require('[assert](assert.md)')`),
   because the alias points at that [module](module.md); calling it behaves like [assert](assert.md) ok.
 - `strict.strict` does not exist; require the loose [module](module.md) directly to mix both modes.
-- Node.js exposes the same `[assert](assert.md)/strict` entry point with the same mapping, and fibjs also
-  registers the aliases `fibjs:[assert](assert.md)/strict` and `node:[assert](assert.md)/strict`.
+- The [module](module.md) also registers the aliases `fibjs:[assert](assert.md)/strict` and
+  `node:[assert](assert.md)/strict`.
 - Besides `strictEqual`-style checks, every other member shares the implementation of
   [assert](assert.md), including the crash of `property` on a string receiver and the leniency of the
   `throws` property filter.
@@ -155,7 +155,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 The exact negation of `ok`, shared with the loose [assert](assert.md) [module](module.md); the failure carries
-the operator 'notOk'. Node.js has no notOk, the equivalent is
+the operator 'notOk'; the equivalent is
 `assert.ok(!value)`.
 
 --------------------------
@@ -175,8 +175,7 @@ Parameters:
 
 In this [module](module.md) `equal` is an alias of `strictEqual`: it uses `===`, so `equal(1,
 '1')` fails, and the failure carries the operator 'strictEqual' (not '==', which the
-loose [module](module.md) uses). `strict.equal` and `strict.strictEqual` are the same behavior;
-Node.js applies the same alias.
+loose [module](module.md) uses). `strict.equal` and `strict.strictEqual` are the same behavior.
 
 --------------------------
 ### notEqual
@@ -317,7 +316,7 @@ Parameters:
 
 Shared with the loose [module](module.md): leaf values are compared with `===` and the rules for
 Dates, RegExps, arrays and Buffers are the same as `deepEqual`; prototypes and
-symbol-keyed properties are still not compared, which differs from Node.js. A custom
+symbol-keyed properties are not compared. A custom
 message is prepended to the generated diff; the failure carries the operator
 'deepStrictEqual'.
 
@@ -358,7 +357,7 @@ Parameters:
 Shared with the loose [module](module.md): the actual value is declared String, so a String
 [object](../../object/ifs/object.md), a Date (its ISO form), a [Buffer](../../object/ifs/Buffer.md) (its utf8 bytes) and an [object](../../object/ifs/object.md) with its own
 toString are converted, while values without a string form fail with a TypeError
-[20005]; Node.js requires a real string. The failure carries the operator 'match'.
+[20005]. The failure carries the operator 'match'.
 
 --------------------------
 ### doesNotMatch
@@ -398,7 +397,7 @@ Parameters:
 
 Shared with the loose [module](module.md): the check is `Math.abs(actual - expected) <= delta`
 with the bound inclusive, and a value that converts to NaN throws a TypeError [20004]
-instead of failing the assertion. Node.js has no closeTo.
+instead of failing the assertion.
 
 --------------------------
 ### notCloseTo
@@ -438,7 +437,6 @@ Parameters:
 Shared with the loose [module](module.md): numeric when either side is a number (or a numeric
 string next to a number), lexicographic UTF-8 when both sides are non-numeric
 strings, and a TypeError [20004] for values that cannot be converted to a number.
-Node.js has no lessThan.
 
 --------------------------
 ### notLessThan
@@ -475,7 +473,7 @@ Parameters:
 
 The mirror of `lessThan` (actual > expected), shared with the loose [module](module.md); the
 generated failure message and operator field reuse the notLessThan wording ('to be
-at least'). Node.js has no greaterThan.
+at least').
 
 --------------------------
 ### notGreaterThan
@@ -509,7 +507,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Shared with the loose [module](module.md): a value exists when it is neither null nor undefined,
-so false, 0, '' and NaN exist. Node.js has no exist.
+so false, 0, '' and NaN exist.
 
 --------------------------
 ### notExist
@@ -541,7 +539,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Shared with the loose [module](module.md) and strict by nature: 1, 'true' and new Boolean(true)
-all fail. Node.js has no isTrue.
+all fail.
 
 --------------------------
 ### isNotTrue
@@ -573,7 +571,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Shared with the loose [module](module.md): only the false primitive passes, so 0, '' and
-new Boolean(false) fail. Node.js has no isFalse.
+new Boolean(false) fail.
 
 --------------------------
 ### isNotFalse
@@ -605,7 +603,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Shared with the loose [module](module.md): only the null primitive passes; undefined is not null
-and fails this check, use `isUndefined` for it. Node.js has no isNull.
+and fails this check, use `isUndefined` for it.
 
 --------------------------
 ### isNotNull
@@ -637,7 +635,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Shared with the loose [module](module.md): only the undefined primitive passes; null is defined
-for this check and fails it, use `isNull` for null. Node.js has no isUndefined.
+for this check and fails it, use `isNull` for null.
 
 --------------------------
 ### isDefined
@@ -653,7 +651,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 The exact negation of `isUndefined`, shared with the loose [module](module.md): null and every
-other value pass. Node.js has no isDefined.
+other value pass.
 
 --------------------------
 ### isFunction
@@ -669,7 +667,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Shared with the loose [module](module.md): classes, async functions and generator functions are
-functions too. Node.js has no isFunction.
+functions too.
 
 --------------------------
 ### isNotFunction
@@ -702,7 +700,7 @@ Parameters:
 
 Shared with the loose [module](module.md): arrays and functions count as objects, boxed
 primitives count too, while null, undefined, primitives and symbols do not.
-`typeOf(value, '[object](../../object/ifs/object.md)')` delegates to this check. Node.js has no isObject.
+`typeOf(value, '[object](../../object/ifs/object.md)')` delegates to this check.
 
 --------------------------
 ### isNotObject
@@ -734,7 +732,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Shared with the loose [module](module.md): an Array subclass passes, while typed arrays and
-[Buffer](../../object/ifs/Buffer.md) do not. Node.js has no isArray; the equivalent is
+[Buffer](../../object/ifs/Buffer.md) do not; the equivalent is
 `assert.ok(Array.isArray(value))`.
 
 --------------------------
@@ -767,7 +765,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Shared with the loose [module](module.md): both a string primitive and a String [object](../../object/ifs/object.md) pass,
-while a [Buffer](../../object/ifs/Buffer.md) does not (it is a Uint8Array). Node.js has no isString.
+while a [Buffer](../../object/ifs/Buffer.md) does not (it is a Uint8Array).
 
 --------------------------
 ### isNotString
@@ -798,8 +796,7 @@ Parameters:
 * actual: Value, the value to [test](test.md)
 * msg: Value, the message when the assertion fails
 
-Shared with the loose [module](module.md): NaN passes and a Number [object](../../object/ifs/object.md) does not. Node.js has
-no isNumber.
+Shared with the loose [module](module.md): NaN passes and a Number [object](../../object/ifs/object.md) does not.
 
 --------------------------
 ### isNotNumber
@@ -831,7 +828,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Shared with the loose [module](module.md): only the true and false primitives pass, a Boolean
-[object](../../object/ifs/object.md) does not. Node.js has no isBoolean.
+[object](../../object/ifs/object.md) does not.
 
 --------------------------
 ### isNotBoolean
@@ -866,8 +863,7 @@ Parameters:
 
 Shared with the loose [module](module.md): the accepted names are 'array', 'function', 'string',
 '[object](../../object/ifs/object.md)', 'number', 'boolean', 'null' and 'undefined', where '[object](../../object/ifs/object.md)' also matches
-arrays and functions; any other name throws a TypeError [20004]. Node.js has no
-typeOf.
+arrays and functions; any other name throws a TypeError [20004].
 
 --------------------------
 ### notTypeOf
@@ -905,7 +901,7 @@ Parameters:
 Shared with the loose [module](module.md): the lookup includes inherited properties, the receiver
 must be an [object](../../object/ifs/object.md) and the property name a string, and other values throw a TypeError
 [20004]. A primitive string receiver passes the type check but crashes the [process](process.md)
-in this version, so pass objects only. Node.js has no property.
+in this version, so pass objects only.
 
 --------------------------
 ### notProperty
@@ -943,8 +939,7 @@ Parameters:
 
 Shared with the loose [module](module.md): the [path](path.md) is split on '.', so 'a.b.0' reaches array
 elements and a property name containing a dot cannot be addressed; a missing
-intermediate value fails the assertion instead of throwing. Node.js has no
-deepProperty.
+intermediate value fails the assertion instead of throwing.
 
 --------------------------
 ### notDeepProperty
@@ -983,7 +978,7 @@ Parameters:
 
 Shared with the loose [module](module.md) and already strict there: the value is compared with
 `===`, so `propertyVal(obj, 'a', 1)` fails when the property holds '1' and a missing
-property yields undefined and fails. Node.js has no propertyVal.
+property yields undefined and fails.
 
 --------------------------
 ### propertyNotVal
@@ -1070,8 +1065,7 @@ deepStrictEqual (a property whose actual value is undefined is skipped).
 
 An error thrown inside a validation function is propagated as-is. The failure
 carries the operator 'throws'; a custom message is used when a filter was supplied
-and did not match. Node.js accepts the same forms but also treats normal functions
-as validators and appends a 'Caught error' excerpt.
+and did not match.
 
 Example — a class and an arrow validation function:
 
@@ -1149,8 +1143,6 @@ returned promise is awaited. The error argument filters the rejection exactly li
 When the awaited promise resolves the assertion fails with 'Missing expected
 rejection'. The returned promise resolves to undefined when the rejection matched
 and rejects with the generated AssertionError otherwise; the operator is 'rejects'.
-Node.js returns a promise with the same shape but rejects with
-ERR_INVALID_RETURN_VALUE for a non-promise result.
 
 Example — await a function and a promise rejection:
 
@@ -1205,7 +1197,7 @@ Shared with the loose [module](module.md): the promise is awaited and its reject
 by the error argument as in the function overload, while a resolution fails the
 assertion with 'Missing expected rejection'. The returned promise resolves to
 undefined when the rejection matched and rejects with the generated AssertionError
-otherwise; Node.js has the same form.
+otherwise.
 
 --------------------------
 **Tests that the given promise rejects, with only a message**
@@ -1238,8 +1230,7 @@ Parameters:
 
 Shared with the loose [module](module.md): the value is rethrown as-is, not wrapped, which makes
 it the standard trailing callback helper (`if (err) throw err`). Falsy values -
-undefined, null, false, 0, '' and NaN - pass. Node.js wraps the value in an
-AssertionError instead, so a caught value that is not an Error differs.
+undefined, null, false, 0, '' and NaN - pass.
 
 ## Static Properties
         

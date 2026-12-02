@@ -106,12 +106,13 @@ console.log(JSON.stringify(win32.normalize(input))); // "C:\\temp"
 
 Notes:
 
-- Node.js offers the same API. fibjs adds `fullpath`; `[path.win32](path.md#win32).fullpath` is implemented
+- In addition to the rule-set functions, the [module](module.md) adds `fullpath`;
+  `[path.win32](path.md#win32).fullpath` is implemented
   only on Windows and throws elsewhere.
-- `toNamespacedPath` is more tolerant than Node.js: a non-string value is returned unchanged
-  and `null` becomes `undefined`.
+- `toNamespacedPath` returns a non-string value unchanged and converts `null` to
+  `undefined`.
 - `path/posix` and `path/win32` are the runtime entry points of the posix and win32 rule
-  sets, matching the Node.js subpath requires; `path_posix` / `path_win32` are only the names
+  sets; `path_posix` / `path_win32` are only the names
   of their manual pages.
 
 ## Static Methods
@@ -168,7 +169,6 @@ The optional ext is stripped as a plain suffix of the result, not necessarily st
 a dot: basename('/a/b.txt', 'txt') returns 'b.'. When ext does not match, the name is
 returned unchanged. The separator rules follow the [module](module.md) rule set: in the posix rule set a
 backslash is an ordinary character, while the win32 rule set treats it as a separator.
-Same name in Node.js.
 
 --------------------------
 ### extname
@@ -188,18 +188,18 @@ A leading dot starts a dotfile, not an extension: extname('.bashrc') is '', whil
 extname('.env.local') is '.local'. extname('index.') is '.', and the result is '' for '..'
 and for paths that end with a separator. A dot in a parent directory name is ignored. In
 the posix rule set a backslash is an ordinary character, in the win32 rule set it
-separates segments. Same name in Node.js.
+separates segments.
 
 --------------------------
 ### format
 **Formats a path [object](../../object/ifs/object.md) into a path string, the inverse of parse**
 
 ```JavaScript
-static String path.format(Object pathObject);
+static String path.format((String root, String dir, String base, String ext, String name) pathObject);
 ```
 
 Parameters:
-* pathObject: Object, the path [object](../../object/ifs/object.md)
+* pathObject: (String root, String dir, String base, String ext, String name), the path [object](../../object/ifs/object.md)
 
 Returns:
 * String, the formatted path
@@ -208,7 +208,7 @@ All fields are optional; typically either dir or root is used together with base
 name and ext. Base wins over name + ext when both are present, and dir wins over root
 unless dir is empty. When dir equals root no separator is inserted between them; otherwise
 the rule set separator joins dir and base. A dir-only [object](../../object/ifs/object.md) produces a trailing separator
-('/a' becomes '/a/') and an empty [object](../../object/ifs/object.md) produces ''. Same name in Node.js.
+('/a' becomes '/a/') and an empty [object](../../object/ifs/object.md) produces ''.
 
 pathObject supports the following properties:
 
@@ -266,8 +266,7 @@ path. A leading '/' sets root to '/'; a trailing separator is ignored for base; 
 dot starts a dotfile ('.bashrc' has base and name '.bashrc' and no extension), while
 'index.' has ext '.'. The win32 rule set additionally recognises drive letters ('C:'),
 drive-absolute paths ('C:\'), UNC shares ('\\server\share\') and '\\?\' device paths,
-accepting both separators. An empty string produces five empty fields. Same name in
-Node.js.
+accepting both separators. An empty string produces five empty fields.
 
 Example — inspect a parsed path:
 
@@ -298,7 +297,7 @@ Returns:
 Trailing separators are ignored: dirname('/foo/bar/') is '/foo', dirname('/foo') is '/',
 dirname('foo') is '.', dirname('') is '.' and dirname('/') is '/'. In the win32 rule set
 the root is kept for drive-absolute paths ('C:\foo' becomes 'C:\') and UNC shares, while
-a drive-relative path keeps its drive ('c:foo' becomes 'c:'). Same name in Node.js.
+a drive-relative path keeps its drive ('c:foo' becomes 'c:').
 
 --------------------------
 ### fullpath
@@ -314,7 +313,7 @@ Parameters:
 Returns:
 * String, the full path
 
-A fibjs extension, not part of Node.js. An absolute input is normalized; a relative input
+A [module](module.md) extension. An absolute input is normalized; a relative input
 is prefixed with [process.cwd](process.md#cwd)() and then normalized. The function is a pure string operation
 and does not touch the file system: it does not resolve symbolic links or check existence,
 and it keeps the separators of the rule set. Unlike resolve, an empty string becomes the
@@ -353,8 +352,7 @@ brace expansion '{a,b}' and the extglob forms '@(...)', '?(...)', '+(...)', '*(.
 matchesGlob('.gitignore', '*') is false. In the posix rule set a backslash in the pattern
 escapes the next character while a backslash in the tested path is an ordinary character;
 in the win32 rule set both separators are accepted, drive letters are compared
-case-insensitively and paths on different drives never match. Node.js exposes the same
-function since v22.5.
+case-insensitively and paths on different drives never match.
 
 Example — select source files with a pattern:
 
@@ -387,7 +385,7 @@ The posix rule set returns true only for a path starting with '/'; the win32 rul
 accepts a leading '\' or '/', UNC paths such as '\\server\share' and a drive letter
 followed by a separator ('C:\' or 'C:/'), but reports false for a drive-relative path such
 as 'C:temp'. The empty string is never absolute, and the check is purely textual: the path
-does not need to exist. Same name in Node.js.
+does not need to exist.
 
 --------------------------
 ### join
@@ -407,7 +405,7 @@ Empty segments are ignored; when the result would be empty, '.' is returned. Lat
 segments do not reset the accumulated path the way resolve does: join('a', '/b') is 'a/b'.
 A '..' segment cancels a preceding segment when possible, but a leading '..' survives. In
 the win32 rule set a leading '//' or '\\' pair can form a UNC share and a drive letter is
-kept: join('c:', 'file') is 'c:\file'. Same name in Node.js.
+kept: join('c:', 'file') is 'c:\file'.
 
 Example — join segments with embedded '..':
 
@@ -439,7 +437,6 @@ absolute segment wins: resolve('/srv', 'www', '/etc') is '/etc'. The result is n
 and never ends with a separator. With no arguments, or with only empty segments, the
 current working directory is returned. In the win32 rule set the drive of the working
 directory is kept for relative segments, while a later drive-absolute segment replaces it.
-Same name in Node.js.
 
 Example — resolve relative, absolute and empty segments:
 
@@ -472,7 +469,7 @@ depend on whether they are relative or absolute. An empty string is returned whe
 describe the same location; otherwise the result is the shortest path from the first to
 the second, using '..' segments as needed and no trailing separator. In the win32 rule set
 paths are compared case-insensitively, and a target on another drive is returned unchanged
-because no relative path can cross drives. Same name in Node.js.
+because no relative path can cross drives.
 
 Example — compute relative paths:
 
@@ -502,7 +499,7 @@ set resolves the path and then prefixes it: a drive path gains the '\\?\' prefix
 becomes '\\?\C:\tmp') and a UNC path becomes '\\?\UNC\...', with forward slashes
 converted to backslashes. An existing '\\?\' prefix is not duplicated. The function is a
 pure string operation and works on every platform, although the prefix is only meaningful
-on Windows. Node.js returns null unchanged for a null argument, fibjs converts it to
+on Windows; a null argument is converted to
 undefined.
 See https://msdn.microsoft.com/library/windows/desktop/aa365247(v=vs.85).aspx#namespaces
 

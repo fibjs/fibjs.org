@@ -2,7 +2,7 @@
 The controller [object](object.md) that owns an [AbortSignal](AbortSignal.md) and cancels the operations listening to it
 
  A controller is the write side of the cancellation pair defined by the WHATWG DOM
- standard, available as a [global](../../module/ifs/global.md); Node.js also exposes AbortController globally. It owns
+ standard, available as a [global](../../module/ifs/global.md). It owns
  exactly one [AbortSignal](AbortSignal.md), returned by its `signal` property, and can abort that signal
  once. Pass the signal to a cancellable API and call `abort()` when the operation is no
  longer needed: every consumer holding the signal observes the same cancellation. The
@@ -17,7 +17,7 @@ Concepts:
 - **Abort reason**: `abort(reason)` stores a reason on the signal, readable as
   `AbortSignal.reason`. When the argument is omitted, `undefined` or `null`, the reason
   is the string `"AbortError"`; a string is stored as text and any other value is stored
-  as-is. Node.js stores a DOMException by default instead. The first `abort()` wins: a
+  as-is. The first `abort()` wins: a
   later call changes nothing and does not emit the event again.
 - **[Event](Event.md) dispatch**: aborting emits the `abort` event on the signal synchronously.
   Handlers registered with `addEventListener`, `on`, `once` and the `onabort` property
@@ -115,8 +115,7 @@ digraph {
 new AbortController();
 ```
 
-Takes no arguments; passing any argument throws a TypeError (20001), while Node.js
-ignores extra arguments. The new signal is available immediately through `signal`
+Takes no arguments; passing any argument throws a TypeError (20001). The new signal is available immediately through `signal`
 and starts with `aborted` false and `reason` undefined.
 
 ## Properties
@@ -129,8 +128,7 @@ readonly AbortSignal AbortController.signal;
 ```
 
 The same [object](object.md) is returned on every access and all consumers share its state. The
-property is read-only: assigning to it is silently ignored (Node.js throws in strict
-mode). Only aborting the controller changes the signal, and a signal never leaves the
+property is read-only: assigning to it is silently ignored. Only aborting the controller changes the signal, and a signal never leaves the
 aborted state.
 
 Example — hand the same signal to several consumers:
@@ -170,8 +168,7 @@ is preserved as-is, so the reason can be an [object](object.md), a number or an 
 [AbortSignal](AbortSignal.md) abort event.
 
 Handlers run before the call returns. An exception thrown by a handler is rethrown to
-the caller after the remaining handlers ran, and the signal stays aborted (Node.js
-reports handler exceptions as uncaught exceptions instead). Passing more than one
+the caller after the remaining handlers ran, and the signal stays aborted. Passing more than one
 argument throws a TypeError.
 
 Example — the first abort wins and both listeners see it:

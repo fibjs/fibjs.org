@@ -1,7 +1,7 @@
 # Module string_decoder
-Node.js-compatible alias [module](module.md) whose single export is the [StringDecoder](../../object/ifs/StringDecoder.md) class
+Alias [module](module.md) whose single export is the [StringDecoder](../../object/ifs/StringDecoder.md) class
 
-The [module](module.md) exists so that Node.js code doing `require('string_decoder')` keeps working:
+The [module](module.md) exists so that `require('string_decoder')` resolves:
 it exports the same class as the [StringDecoder](../../object/ifs/StringDecoder.md) interface, reachable as
 `require('string_decoder').[StringDecoder](../../object/ifs/StringDecoder.md)` and also as
 `require('node:string_decoder').[StringDecoder](../../object/ifs/StringDecoder.md)`. There is no [global](global.md) `[StringDecoder](../../object/ifs/StringDecoder.md)`, and
@@ -13,8 +13,7 @@ Concepts:
 - **Streaming decode**: [StringDecoder](../../object/ifs/StringDecoder.md) converts a byte stream into text incrementally,
   holding the incomplete tail of a multibyte character until the next chunk; see the
   [StringDecoder](../../object/ifs/StringDecoder.md) interface for the chunk-boundary model and the per-[encoding](encoding.md) state.
-- **Node compatibility**: the [module](module.md) name, the export name and the chunk semantics
-  match Node.js; the error [types](types.md) and the behavior of calling `end` twice differ, see the
+- **Notes**: the error [types](types.md) and the behavior of calling `end` twice are documented in the
   [StringDecoder](../../object/ifs/StringDecoder.md) interface notes.
 
 Import:

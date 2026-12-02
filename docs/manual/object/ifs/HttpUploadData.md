@@ -20,8 +20,7 @@ read, rewound or copied.
 - **Replacement API**: the same information is available today through [FormData](FormData.md);
 `[http.Request](../../module/ifs/http.md#Request)#form` returns the parsed parts, `[FormData](FormData.md)#get`/`all` return the [File](File.md)/[Blob](Blob.md)
 values, `[Blob](Blob.md)#type`/`[Blob](Blob.md)#size` replace contentType and the length of body, and [File](File.md)#name
-replaces fileName. Node.js has no equivalent [object](object.md) either; it exposes the raw bytes and
-leaves multipart parsing to userland.
+replaces fileName.
 
 Example 1 — the multipart part layout this interface describes:
 

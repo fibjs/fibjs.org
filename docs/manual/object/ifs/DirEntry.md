@@ -79,8 +79,7 @@ fs.rmSync(dir, {
 });
 ```
 
-Same [object](object.md) type as Node.js [fs.Dirent](../../module/ifs/fs.md#Dirent); Node also has the deprecated `path` property, fibjs
-provides parentPath only.
+The `parentPath` property is provided; there is no `path` alias.
 
 ## Inheritance
 ```dot
@@ -105,7 +104,7 @@ readonly String DirEntry.name;
 
 The last [path](../../module/ifs/path.md) component, without the directory part: 'report.txt' for an entry of
 '/data/report.txt'. It is a name inside the directory, not a [path](../../module/ifs/path.md); combine it with
-parentPath to build the full [path](../../module/ifs/path.md). Same property as Node.js Dirent#name.
+parentPath to build the full [path](../../module/ifs/path.md).
 
 --------------------------
 ### parentPath
@@ -118,7 +117,7 @@ readonly String DirEntry.parentPath;
 The directory [path](../../module/ifs/path.md) that was scanned, spelled as it was requested: [fs.readdir](../../module/ifs/fs.md#readdir)('.')
 reports '.', a relative [Dir](Dir.md) reports its relative [path](../../module/ifs/path.md), and [fs.glob](../../module/ifs/fs.md#glob) with
 `withFileTypes` reports the absolute directory of each match (even for a relative
-pattern). Node.js Dirent also exposes this property; the older Node `path` alias is not
+pattern). The older `path` alias is not
 provided.
 
 ## Methods

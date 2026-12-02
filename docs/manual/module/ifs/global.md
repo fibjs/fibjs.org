@@ -2,7 +2,7 @@
 The global [object](../../object/ifs/object.md), the base [object](../../object/ifs/object.md) that every script and [module](module.md) can access directly
 
 The global [object](../../object/ifs/object.md) is available under two names: `globalThis`, the standard
-JavaScript name, and `global`, a read-only alias kept for Node.js compatibility;
+JavaScript name, and `global`, a read-only alias;
 both refer to the same [object](../../object/ifs/object.md) (`global === globalThis` is true).
 
 Main capabilities:
@@ -25,8 +25,8 @@ Concepts:
 - **One global scope per sandbox**: a script runs in a sandbox whose global
   [object](../../object/ifs/object.md) forwards property reads and writes to the sandbox. `globalThis.x = 1`
   makes `x` visible as an implicit global in every script of the sandbox, while
-  top-level `var` and `function` declarations stay in the [module](module.md) scope (like
-  Node.js CommonJS modules) and do not become globals.
+  top-level `var` and `function` declarations stay in the [module](module.md) scope and do
+  not become globals.
 - **Timers and [process](process.md) lifetime**: each pending timer keeps the [process](process.md) alive
   until it fires or is cleared, so a repeating timer that is never cleared
   prevents the [process](process.md) from exiting. Scheduling is fiber-based: the callback
@@ -38,18 +38,12 @@ Concepts:
   `setImmediate` callbacks, then [timers](timers.md).
 - **Error values**: `structuredClone` throws a `DOMException` (`DataCloneError`);
   `fetch` aborts with an `AbortError` and times out with a `TimeoutError`, both
-  plain `Error` subclasses. `btoa` and `atob` throw plain `Error` objects,
-  while Node.js throws a `DOMException` named `InvalidCharacterError`.
-- **Node.js compatibility**: most globals match the same-named Node.js global
-  objects, with these differences: `Request` and `Response` are `HttpRequest`
-  and `HttpResponse` instead of the WHATWG fetch classes; `EventTarget` is the
+  plain `Error` subclasses. `btoa` and `atob` throw plain `Error` objects.
+- **Global class notes**: `Request` and `Response` are the `HttpRequest` and
+  `HttpResponse` classes; `EventTarget` is the
   `EventEmitter` class, so `addEventListener`/`removeEventListener` are aliases
   of `on`/`off` and `dispatchEvent` is not provided; `Worker` takes a script
-  [path](path.md) like `worker_threads.Worker` instead of a URL; `setHrInterval` and `run`
-  are fibjs extensions. Node.js globals that are not available include
-  `BroadcastChannel`, `CustomEvent`, `EventSource` (as a global), `navigator`,
-  `localStorage`, `sessionStorage`, `CompressionStream`, `DecompressionStream`,
-  `TextEncoderStream` and `TextDecoderStream`.
+  [path](path.md); `setHrInterval` and `run` are extensions of the runtime.
 
 Import:
 
@@ -205,7 +199,7 @@ Notes:
 Buffer global.Buffer;
 ```
 
-The same class as `require('buffer').[Buffer](../../object/ifs/Buffer.md)` and also a global in Node.js;
+The same class as `require('buffer').[Buffer](../../object/ifs/Buffer.md)`;
 it is installed when the sandbox is created, so binary data handling is
 available without requiring the buffer [module](module.md). Most [io](io.md) APIs accept and
 return [Buffer](../../object/ifs/Buffer.md) objects.
@@ -219,7 +213,7 @@ URLSearchParams global.URLSearchParams;
 ```
 
 The same class as the [url](url.md) [module](module.md)'s [URLSearchParams](../../object/ifs/URLSearchParams.md) and aligned with the
-WHATWG standard; Node.js also exposes it as a global. Values are
+WHATWG standard. Values are
 percent-encoded when the collection is serialized.
 
 --------------------------
@@ -231,9 +225,8 @@ UrlObject global.URL;
 ```
 
 `new URL(input, base)` parses an absolute or relative URL according to the
-WHATWG URL standard. Node.js exposes the WHATWG URL class under the same
-name; fibjs maps the global to the [url](url.md) [module](module.md)'s [UrlObject](../../object/ifs/UrlObject.md), which implements
-the standard URL API.
+WHATWG URL standard; the global is the [url](url.md) [module](module.md)'s [UrlObject](../../object/ifs/UrlObject.md), which
+implements the standard URL API.
 
 --------------------------
 ### Blob
@@ -244,7 +237,7 @@ Blob global.Blob;
 ```
 
 `new [Blob](../../object/ifs/Blob.md)(parts, { type })` builds a blob from strings, buffers and other
-blobs. Node.js also exposes [Blob](../../object/ifs/Blob.md) as a global (v18+); [Blob](../../object/ifs/Blob.md) objects are
+blobs; [Blob](../../object/ifs/Blob.md) objects are
 accepted as fetch bodies and form values.
 
 --------------------------
@@ -255,9 +248,8 @@ accepted as fetch bodies and form values.
 File global.File;
 ```
 
-`new [File](../../object/ifs/File.md)(parts, name, { type, lastModified })` builds one. Node.js also
-exposes [File](../../object/ifs/File.md) as a global (v20+); unlike a file system handle it represents
-data in memory and never touches the disk.
+`new [File](../../object/ifs/File.md)(parts, name, { type, lastModified })` builds one; unlike a file
+system handle it represents data in memory and never touches the disk.
 
 --------------------------
 ### Headers
@@ -267,9 +259,8 @@ data in memory and never touches the disk.
 Headers global.Headers;
 ```
 
-In fibjs it derives from [HttpCollection](../../object/ifs/HttpCollection.md) and is shared by the fetch API and
-the [http](http.md) [module](module.md). Node.js exposes the equivalent WHATWG [Headers](../../object/ifs/Headers.md) class as a
-global as well.
+It derives from [HttpCollection](../../object/ifs/HttpCollection.md) and is shared by the fetch API and
+the [http](http.md) [module](module.md).
 
 --------------------------
 ### FormData
@@ -292,8 +283,8 @@ HttpRequest global.Request;
 ```
 
 `new Request([url](url.md), options)` creates a request that can be passed to fetch.
-This is the [http](http.md) [module](module.md)'s [HttpRequest](../../object/ifs/HttpRequest.md) class, not the WHATWG Request class
-of Node.js, so the [object](../../object/ifs/object.md) exposes the fibjs request API (`method`,
+This is the [http](http.md) [module](module.md)'s [HttpRequest](../../object/ifs/HttpRequest.md) class rather than the WHATWG Request
+class, so the [object](../../object/ifs/object.md) exposes the request API (`method`,
 `headers`, `body`, `response` and so on).
 
 --------------------------
@@ -305,9 +296,9 @@ HttpResponse global.Response;
 ```
 
 fetch resolves with an [HttpResponse](../../object/ifs/HttpResponse.md) and `new Response(body, options)`
-creates one for tests or synthetic replies. Node.js returns the WHATWG
-Response class instead, so only the common members (`status`, `ok`,
-`headers`, `text()`, `json()`) share the same names.
+creates one for tests or synthetic replies. It is the [HttpResponse](../../object/ifs/HttpResponse.md) class,
+so beyond the common members (`status`, `ok`, `headers`, `text()`,
+`json()`) the surface follows the [http](http.md) [module](module.md).
 
 --------------------------
 ### TextDecoder
@@ -318,8 +309,7 @@ TextDecoder global.TextDecoder;
 ```
 
 `new [TextDecoder](../../object/ifs/TextDecoder.md)(codec, options)` decodes [Buffer](../../object/ifs/Buffer.md) or ArrayBuffer bytes into a
-string; the codec defaults to utf8. Node.js also exposes [TextDecoder](../../object/ifs/TextDecoder.md) as a
-global.
+string; the codec defaults to utf8.
 
 --------------------------
 ### TextEncoder
@@ -330,8 +320,7 @@ TextEncoder global.TextEncoder;
 ```
 
 `new [TextEncoder](../../object/ifs/TextEncoder.md)(codec, options)` encodes a string into UTF-8 bytes and
-returns them as a [Buffer](../../object/ifs/Buffer.md); the codec defaults to utf8. Node.js also exposes
-[TextEncoder](../../object/ifs/TextEncoder.md) as a global.
+returns them as a [Buffer](../../object/ifs/Buffer.md); the codec defaults to utf8.
 
 --------------------------
 ### AbortController
@@ -344,7 +333,7 @@ AbortController global.AbortController;
 `new [AbortController](../../object/ifs/AbortController.md)()` creates a controller with a fresh [AbortSignal](../../object/ifs/AbortSignal.md).
 `abort(reason)` fires the signal's `abort` event synchronously and rejects
 any fetch using that signal; when no reason is given it is the string
-`"AbortError"` (Node.js uses a DOMException instead).
+`"AbortError"`.
 
 --------------------------
 ### AbortSignal
@@ -369,8 +358,7 @@ DOMEvent global.Event;
 
 `new [Event](../../object/ifs/Event.md)(type, { bubbles, cancelable })` creates an event and `type` is
 required; [DOMEvent](../../object/ifs/DOMEvent.md) exposes the standard members such as `type`, `bubbles`,
-`target`, `defaultPrevented` and the prevent/stop methods. Node.js also
-exposes an [Event](../../object/ifs/Event.md) class as a global with the same constructor shape.
+`target`, `defaultPrevented` and the prevent/stop methods.
 
 --------------------------
 ### EventTarget
@@ -380,8 +368,8 @@ exposes an [Event](../../object/ifs/Event.md) class as a global with the same co
 EventEmitter global.EventTarget;
 ```
 
-This global is the events [module](module.md)'s [EventEmitter](../../object/ifs/EventEmitter.md), not the WHATWG EventTarget
-class of Node.js: `addEventListener`/`removeEventListener` are aliases of
+This global is the events [module](module.md)'s [EventEmitter](../../object/ifs/EventEmitter.md) rather than the WHATWG
+EventTarget class: `addEventListener`/`removeEventListener` are aliases of
 `on`/`off` and take a plain listener, `dispatchEvent` is not provided, and
 events are listened to and dispatched with `on`/`once`/`emit`.
 
@@ -393,9 +381,8 @@ events are listened to and dispatched with `on`/`once`/`emit`.
 MessageEvent global.MessageEvent;
 ```
 
-`new [MessageEvent](../../object/ifs/MessageEvent.md)(type, { data })` is accepted, but only the `data` payload
-is exposed; Node.js additionally exposes `type`, `origin`, `lastEventId`,
-`source` and `ports`.
+`new [MessageEvent](../../object/ifs/MessageEvent.md)(type, { data })` is accepted; only the `data` payload is
+exposed.
 
 --------------------------
 ### MessagePort
@@ -432,8 +419,7 @@ Worker global.Worker;
 
 `new [Worker](../../object/ifs/Worker.md)([path](path.md), opts)` starts a worker from a script [path](path.md) with the same
 semantics as the [worker_threads](worker_threads.md) [module](module.md)'s [Worker](../../object/ifs/Worker.md); the global is installed
-for convenience. Node.js also has a global [Worker](../../object/ifs/Worker.md), but it follows the Web
-[Worker](../../object/ifs/Worker.md) standard and takes a URL instead of a [path](path.md).
+for convenience.
 
 Example — run a worker script and terminate it:
 
@@ -468,7 +454,7 @@ CryptoKey global.CryptoKey;
 ```
 
 Keys are created by `[crypto.subtle](crypto.md#subtle).generateKey`/`importKey`; the class
-cannot be constructed directly. Node.js also exposes [CryptoKey](../../object/ifs/CryptoKey.md) as a global.
+cannot be constructed directly.
 
 --------------------------
 ### DOMParser
@@ -479,7 +465,7 @@ DOMParser global.DOMParser;
 ```
 
 `new [DOMParser](../../object/ifs/DOMParser.md)().parseFromString(source, mimeType)` parses HTML or XML into
-an [XmlDocument](../../object/ifs/XmlDocument.md). Node.js has no built-in [DOMParser](../../object/ifs/DOMParser.md) global.
+an [XmlDocument](../../object/ifs/XmlDocument.md).
 
 --------------------------
 ### CSSStyleDeclaration
@@ -490,7 +476,7 @@ CSSStyleDeclaration global.CSSStyleDeclaration;
 ```
 
 Not a constructor in fibjs: instances are obtained from the `style`
-property of an element of a parsed document. Node.js has no counterpart.
+property of an element of a parsed document.
 
 --------------------------
 ### DOMStringMap
@@ -512,7 +498,7 @@ XMLSerializer global.XMLSerializer;
 ```
 
 `new [XMLSerializer](../../object/ifs/XMLSerializer.md)().serializeToString(node)` serializes a document or
-element. Node.js has no built-in counterpart.
+element.
 
 --------------------------
 ### XMLDocument
@@ -534,8 +520,8 @@ WebSocket global.WebSocket;
 ```
 
 `new [WebSocket](../../object/ifs/WebSocket.md)([url](url.md), protocols, origin)` connects as a client, while
-`WebSocket.upgrade(options, handler)` accepts server connections. Node.js
-exposes only the client through the global of the same name.
+`WebSocket.upgrade(options, handler)` accepts server connections, so both
+the client and the server side are available.
 
 --------------------------
 ### console
@@ -545,7 +531,7 @@ exposes only the client through the global of the same name.
 console global.console;
 ```
 
-The same [object](../../object/ifs/object.md) as `require('[console](console.md)')` and also a global in Node.js; it
+The same [object](../../object/ifs/object.md) as `require('[console](console.md)')`; it
 provides log/info/warn/error and the other [console](console.md) methods.
 
 --------------------------
@@ -557,7 +543,7 @@ process global.process;
 ```
 
 The same [object](../../object/ifs/object.md) as `require('[process](process.md)')`, exposing argv, env, platform,
-exit and the other [process](process.md) members; Node.js also exposes it as a global.
+exit and the other [process](process.md) members.
 
 --------------------------
 ### performance
@@ -568,8 +554,7 @@ performance global.performance;
 ```
 
 The same [object](../../object/ifs/object.md) as `require('[perf_hooks](perf_hooks.md)').[performance](performance.md)`, providing `now()`,
-`mark()`, `measure()` and the other measurements; Node.js also exposes it
-as a global.
+`mark()`, `measure()` and the other measurements.
 
 --------------------------
 ### PerformanceObserver
@@ -580,8 +565,7 @@ PerformanceObserver global.PerformanceObserver;
 ```
 
 `new [PerformanceObserver](../../object/ifs/PerformanceObserver.md)(callback)` plus `observe({ entryTypes })`
-subscribes to [performance](performance.md) records; Node.js also exposes the class as a
-global.
+subscribes to [performance](performance.md) records.
 
 --------------------------
 ### crypto
@@ -593,8 +577,7 @@ webcrypto global.crypto;
 
 This is not the hashing [module](module.md): the global is the Web Crypto API [object](../../object/ifs/object.md)
 (`crypto.subtle`, `crypto.getRandomValues`, `crypto.randomUUID` and the
-[CryptoKey](../../object/ifs/CryptoKey.md) class), equivalent to `require('[crypto](crypto.md)').[webcrypto](webcrypto.md)`. Node.js
-exposes the same [object](../../object/ifs/object.md) globally.
+[CryptoKey](../../object/ifs/CryptoKey.md) class), equivalent to `require('[crypto](crypto.md)').[webcrypto](webcrypto.md)`.
 
 ## Static Methods
         
@@ -612,8 +595,7 @@ The file is executed synchronously in the same sandbox and global scope as
 the caller, so a script that sets `globalThis.x` makes `x` visible after
 the call. Relative paths are resolved against the current working
 directory; a file that cannot be opened throws. The return value is
-undefined. This is a fibjs extension; the closest Node.js equivalents are
-`require` and `vm.runInThisContext`.
+undefined. The member is an extension of the runtime.
 
 Example — run a script from a temporary directory:
 
@@ -651,12 +633,17 @@ Returns:
 
 `require` loads internal modules and file modules. Internal modules are
 initialized when the sandbox is created and are referenced by id, for
-example `require("[net](net.md)")`; the `node:` prefix is accepted for Node.js
-compatibility, so `require("node:[fs](fs.md)")` is the same as `require("[fs](fs.md)")`.
+example `require("[net](net.md)")`; the `node:` prefix is also
+accepted, so `require("node:[fs](fs.md)")` is the same as `require("[fs](fs.md)")`.
 
 [File](../../object/ifs/File.md) modules are referenced by a [path](path.md) starting with ./ or ../, or by an
-absolute [path](path.md); the .js, .jsc and .[json](json.md) extensions are supported, and a .js
-file written with ESM syntax is retried as an ES [module](module.md). When the [path](path.md) is a
+absolute [path](path.md); the .js, .jsc, .[json](json.md) and .wasm extensions are supported, and
+a .js file written with ESM syntax is retried as an ES [module](module.md). A .wasm file
+is compiled, linked and instantiated on first load and
+the exports become the [module](module.md) exports; its import namespaces are resolved
+from a namespace registered by `WASI.registerAsImport()` first and then
+with `require(name)` relative to the wasm file, and an unknown namespace
+throws a `WebAssembly.LinkError`. When the [path](path.md) is a
 directory, a package.json `exports` entry takes precedence over `main`, and
 when neither is usable, index.js, index.jsc or index.json under the [path](path.md) is
 tried. A [path](path.md) that is not internal and does not start with ./ or ../ is
@@ -664,8 +651,7 @@ searched in the node_modules directories walking up from the requiring
 [module](module.md).
 
 The function [object](../../object/ifs/object.md) also exposes `require.resolve(id)`, `require.cache` and
-`require.main`; `require.extensions` is not provided (Node.js still exposes
-the deprecated property). In fibjs `require` is available both as a global
+`require.main`; `require.extensions` is not provided. In fibjs `require` is available both as a global
 and in the [module](module.md) scope, and calling it from an ES [module](module.md) throws.
 
 The basic flow is as follows:
@@ -751,7 +737,7 @@ Returns:
 * [Timer](../../object/ifs/Timer.md), the timer [object](../../object/ifs/object.md)
 
 The delay defaults to 1 ms; values below 1 or above 2^31-1 are clamped to
-1 ms, while Node.js also emits a TimeoutOverflowWarning. Extra arguments
+1 ms. Extra arguments
 are passed to the callback. The returned [Timer](../../object/ifs/Timer.md) keeps the [process](process.md) alive
 until it fires or is cleared; call `clearTimeout(timer)`, or `timer.unref()`
 to let the [process](process.md) exit without cancelling it. Timers run after
@@ -851,7 +837,7 @@ Parameters:
 Returns:
 * [Timer](../../object/ifs/Timer.md), the timer [object](../../object/ifs/object.md)
 
-fibjs extension with no Node.js equivalent. Unlike setInterval, the timer
+An extension of the runtime. Unlike setInterval, the timer
 fires by interrupting the isolate, so the callback can run while a busy loop
 is executing; keep the callback short and do not call async APIs or modify
 state that other modules may read, otherwise unpredictable results may
@@ -907,7 +893,7 @@ Returns:
 Extra arguments are passed to the callback and the returned [Timer](../../object/ifs/Timer.md) can be
 cleared with clearImmediate. Immediates run after promise jobs and
 `queueMicrotask`, but before setTimeout/setInterval callbacks (whose
-smallest delay is 1 ms). Node.js names the same phase setImmediate.
+smallest delay is 1 ms).
 
 --------------------------
 ### clearImmediate
@@ -937,10 +923,9 @@ Parameters:
 Returns:
 * String, the encoded string
 
-The value is converted to its string form first, as the DOM and Node.js do:
+The value is converted to its string form first, as the DOM does:
 `btoa(123)` encodes "123" and `btoa(null)` encodes "null". Characters above
-U+00FF throw an `Error` (Node.js throws a `DOMException` named
-`InvalidCharacterError`); use `Buffer.from(text).toString('[base64](base64.md)')` for
+U+00FF throw an `Error`; use `Buffer.from(text).toString('[base64](base64.md)')` for
 general strings.
 
 Example — encode a value and decode it back:
@@ -964,10 +949,9 @@ Parameters:
 Returns:
 * String, the decoded binary data
 
-The value is converted to its string form first, as the DOM and Node.js do:
+The value is converted to its string form first, as the DOM does:
 `atob(123)` decodes "123". Whitespace is ignored and invalid characters
-throw an `Error` (Node.js throws a `DOMException` named
-`InvalidCharacterError`); the result contains one character per decoded
+throw an `Error`; the result contains one character per decoded
 byte.
 
 Example — decode a [base64](base64.md) string:
@@ -995,12 +979,11 @@ Returns:
 Circular references, Map, Set, Date, RegExp, typed arrays, ArrayBuffer,
 SharedArrayBuffer and Error objects are supported. Functions and other
 values that cannot be cloned throw a `DOMException` (`DataCloneError`,
-code 25), matching the Web standard and Node.js.
+code 25), matching the Web standard.
 
 The `transfer` option lists ArrayBuffers to move instead of copy; a
 transferred buffer is detached and its `byteLength` becomes 0. Only
-ArrayBuffer entries are accepted in fibjs (Node.js also transfers
-[MessagePort](../../object/ifs/MessagePort.md), ReadableStream and others), any other entry throws a
+Only ArrayBuffer entries are accepted, any other entry throws a
 TypeError.
 
 options supports the following fields:
@@ -1056,10 +1039,10 @@ text/plain;charset=UTF-8, and `headers` replaces the headers of the request
 source instead of merging them.
 
 The returned promise resolves with an [HttpResponse](../../object/ifs/HttpResponse.md) (not the WHATWG Response
-class of Node.js). It rejects with an `AbortError` (code ABORT_ERR) when an
+class). It rejects with an `AbortError` (code ABORT_ERR) when an
 [AbortSignal](../../object/ifs/AbortSignal.md) passed in opts is aborted, including during the request, and
 with a `TimeoutError` when the signal comes from `AbortSignal.timeout`.
-Unlike Node.js there is no global dispatcher; use the [http](http.md) [module](module.md) for
+There is no global dispatcher; use the [http](http.md) [module](module.md) for
 proxies, agents and other client tuning.
 
 opts supports the following fields:
@@ -1123,8 +1106,7 @@ The callback runs after the current task completes and before the next task
 starts, in the same V8 micro-task queue as promise jobs and in FIFO order
 with them; `process.nextTick` callbacks run earlier and `setImmediate`
 callbacks later. A non-function argument throws a TypeError, and an
-exception thrown by the callback is reported as an uncaught exception,
-matching Node.js.
+exception thrown by the callback is reported as an uncaught exception.
 
 Example — observe the micro-task order:
 
@@ -1147,7 +1129,7 @@ static readonly Object new global;
 
 `global === globalThis` is true. The property is an accessor without a
 setter, so assigning to `global` throws a TypeError; use `globalThis` in
-new code, as Node.js recommends.
+new code.
 
 --------------------------
 ### globalThis
@@ -1158,7 +1140,7 @@ static readonly Object global.globalThis;
 ```
 
 In fibjs it is an ordinary writable data property, so `globalThis = value`
-replaces the binding, as in Node.js. Property reads and writes through it
+replaces the binding. Property reads and writes through it
 reach the sandbox global [object](../../object/ifs/object.md), so `globalThis.x = 1` publishes `x` to
 every script of the sandbox.
 

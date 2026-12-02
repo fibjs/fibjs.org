@@ -102,8 +102,7 @@ readonly String PerformanceEntry.entryType;
 ```
 
 The kind of timeline record: `mark` for a [PerformanceMark](PerformanceMark.md) and `measure` for a
-[PerformanceMeasure](PerformanceMeasure.md). Node.js offers further [types](../../module/ifs/types.md) such as `resource`, `function` and `gc`;
-fibjs produces only these two.
+[PerformanceMeasure](PerformanceMeasure.md); no other [types](../../module/ifs/types.md) are produced.
 
 --------------------------
 ### startTime

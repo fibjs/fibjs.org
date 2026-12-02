@@ -1,5 +1,5 @@
 # Object XMLSerializer
-XMLSerializer serializes a DOM node into XML text; the class is a [global](../../module/ifs/global.md) and Node.js has no equivalent
+XMLSerializer serializes a DOM node into XML text; the class is a [global](../../module/ifs/global.md)
 
 `new XMLSerializer().serializeToString(node)` accepts any [XmlNode](XmlNode.md) — a document, element, text
 node, comment, CDATA section or processing instruction — and returns the XML serialization of

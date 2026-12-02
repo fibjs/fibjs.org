@@ -24,10 +24,9 @@ Concepts:
  whole heap; reading `nodes` rebuilds the array and re-wraps every node, and each
  node or edge accessed afterwards crosses into the isolate that owns the snapshot.
  Cache the arrays and filter early.
-- **Node.js differences**: Node.js exposes the heap as a JSON stream through
- `getHeapSnapshot`/`writeHeapSnapshot` without an [object](object.md) model; this class and
- `loadSnapshot`/`diff` are fibjs additions. The property names also differ from the
- JSON fields (`shallowSize` against `self_size`, `childs` against `children`).
+- **Notes**: this class, with `loadSnapshot`/`diff`, is the [object](object.md)-model form of the heap data:
+  the property names follow the snapshot model (`shallowSize`, `childs`), which the
+  accessors below document.
 
 Obtained from:
 - `v8.takeSnapshot()` — capture the live heap;
@@ -141,14 +140,14 @@ thousands are normal for an idle [process](../../module/ifs/process.md).
 **Compares with the specified heap snapshot**
 
 ```JavaScript
-Object HeapSnapshot.diff(HeapSnapshot before);
+((Integer nodes, Date time, Integer size_bytes, String size) before, (Integer nodes, Date time, Integer size_bytes, String size) after, (Integer size_bytes, String size, Integer freed_nodes, Integer allocated_nodes, Variant details) change) HeapSnapshot.diff(HeapSnapshot before);
 ```
 
 Parameters:
 * before: HeapSnapshot, the heap snapshot to compare with
 
 Returns:
-* Object, returns the heap snapshot comparison result
+* ((Integer nodes, Date time, Integer size_bytes, String size) before, (Integer nodes, Date time, Integer size_bytes, String size) after, (Integer size_bytes, String size, Integer freed_nodes, Integer allocated_nodes, Variant details) change), returns the heap snapshot comparison result
 
 Compares this snapshot as the "after" state with `before` and returns an [object](object.md)
 with the `before`, `after` and `change` sections. `before` and `after` hold

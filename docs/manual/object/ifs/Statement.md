@@ -9,6 +9,12 @@ The same Statement supports four execution modes:
 - `run(...args)` discards rows and returns the `{ changes, lastInsertRowid }` counters;
 - `iterate(...args)` returns an iterator that keeps only one row in memory.
 
+Each mode also has a positional-row variant: `rawGet`, `rawAll` and `rawIterate`
+return arrays of values ordered by the result columns instead of objects keyed by
+column name. Duplicate column names (for example `select a.id, b.id` in a join)
+are preserved, which makes the raw forms suitable for ORM result mapping. The
+[object](object.md) forms remain the default and keep returning one value per unique name.
+
 Preparing lifts the per-execution parsing cost, and binding values instead of quoting
 them into the SQL text keeps parameters correct and safe. A Statement belongs to the
 connection that created it and stays usable until close() or until the connection is
@@ -81,7 +87,7 @@ digraph {
     node [fontname="Helvetica,sans-Serif", fontsize=10, shape="record", style="filled", fillcolor="white"];
 
     object [tooltip="object", URL="object.md", label="{object|toString()\ltoJSON()\l}"];
-    Statement [tooltip="Statement", fillcolor="lightgray", id="me", label="{Statement|sourceSQL\l|get()\lall()\lrun()\literate()\lcolumns()\lclose()\l}"];
+    Statement [tooltip="Statement", fillcolor="lightgray", id="me", label="{Statement|sourceSQL\l|get()\lrawGet()\lall()\lrawAll()\lrun()\literate()\lrawIterate()\lcolumns()\lclose()\l}"];
 
     object -> Statement [dir=back];
 }
@@ -120,7 +126,7 @@ statement is immediately reusable and the connection is free for other statement
 A query with no matching row returns undefined, and so does a statement without a
 result set such as INSERT; use run or all to obtain the counters of a non-query.
 Missing arguments bind NULL and extra arguments are ignored. Engine errors are
-reported while the statement opens or fetches (for example number 20024 on [SQLite](SQLite.md)),
+reported while the statement opens or fetches (for example ERR_INVALID_STATE on [SQLite](SQLite.md)),
 and a statement closed by close() or by closing its connection fails with 20027.
 
 Example — reuse one statement with different parameters:
@@ -138,6 +144,36 @@ console.log(stmt.get('a').v); // a, the cursor was released and reuse is safe
 
 stmt.close();
 conn.close();
+```
+
+--------------------------
+### rawGet
+**Executes the statement and returns the first row as a positional array**
+
+```JavaScript
+Variant Statement.rawGet(...args) async;
+```
+
+Parameters:
+* args: ..., the bound parameters
+
+Returns:
+* Variant, returns the first row as an array, or undefined if there is no result
+
+Same execution and cursor semantics as get(), but the row is an array whose
+items follow the result column order rather than an [object](object.md) keyed by column
+name. Columns with the same name are all preserved, so a join such as
+`select a.id, b.id` yields `[a.id, b.id]` instead of a single `id` property.
+A query with no matching row, and a statement without a result set, return
+undefined. Values keep the same engine conversion as get() (Buffers for
+BLOBs, BigInt for 64-bit integers when the engine reports one).
+
+Example — read duplicate join columns by position:
+
+```JavaScript
+const stmt = conn.prepare('select a.id, b.id from a join b on b.aid = a.id');
+const row = stmt.rawGet();
+console.log(row[0], row[1]);
 ```
 
 --------------------------
@@ -162,18 +198,46 @@ execute results. Prefer iterate for large result sets: all keeps every row in me
 at once.
 
 --------------------------
-### run
-**Executes a statement that returns no result set**
+### rawAll
+**Executes the statement and returns all rows as positional arrays**
 
 ```JavaScript
-Variant Statement.run(...args) async;
+NArray Statement.rawAll(...args) async;
 ```
 
 Parameters:
 * args: ..., the bound parameters
 
 Returns:
-* Variant, returns a { changes, lastInsertRowid } [object](object.md)
+* NArray, returns an array of positional row arrays
+
+Same execution and cursor semantics as all(), but each row is an array of
+values in result column order. Duplicate column names are preserved, which
+is what ORMs and other positional consumers need. A query with no matching
+rows returns an empty array; a statement without a result set returns an
+array with no rows plus the `affected` and `insertId` properties, mirroring
+all(). Prefer rawIterate for large result sets.
+
+Example — read all rows by position:
+
+```JavaScript
+const stmt = conn.prepare('select 1 as x, 2 as y, 3 as x');
+console.log(stmt.rawAll()); // [[1, 2, 3]]
+```
+
+--------------------------
+### run
+**Executes a statement that returns no result set**
+
+```JavaScript
+(UInt64 changes, Int64 lastInsertRowid) Statement.run(...args) async;
+```
+
+Parameters:
+* args: ..., the bound parameters
+
+Returns:
+* (UInt64 changes, Int64 lastInsertRowid), returns a { changes, lastInsertRowid } [object](object.md)
 
 Runs the statement and discards any result rows (a SELECT is drained row by row so
 the cursor is released), then returns an [object](object.md) with the `changes` and
@@ -241,15 +305,44 @@ conn.close();
 ```
 
 --------------------------
+### rawIterate
+**Executes the statement and returns an iterator of positional arrays**
+
+```JavaScript
+Iterator Statement.rawIterate(...args) async;
+```
+
+Parameters:
+* args: ..., the bound parameters
+
+Returns:
+* [Iterator](Iterator.md), returns a row iterator that produces positional arrays
+
+Same cursor semantics as iterate(), but every `value` yielded by the
+iterator is an array ordered by result column instead of an [object](object.md). Break
+from the for...of loop or call return() to release the cursor; while the
+iterator is open the connection rejects other statements with error number
+20028, exactly like iterate().
+
+Example — stream duplicate join columns by position:
+
+```JavaScript
+for (const row of conn.prepare('select a.id, b.id from a join b').rawIterate()) {
+    console.log(row[0], row[1]);
+    break;
+}
+```
+
+--------------------------
 ### columns
 **Returns the result column metadata**
 
 ```JavaScript
-NArray Statement.columns() async;
+(String name, String type) Statement.columns() async;
 ```
 
 Returns:
-* NArray, returns an array of column metadata; each item contains name/type and other properties
+* (String name, String type), returns an array of column metadata; each item contains name/type
 
 Returns one [object](object.md) per result column with the properties `name` and `type`; on
 [SQLite](SQLite.md) the type is the declared type of the column and an empty string for computed

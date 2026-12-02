@@ -100,7 +100,7 @@ new MessageChannel();
 ```
 
 The constructor takes no arguments and links the two ports immediately; there is no way to
-create an unconnected [MessagePort](MessagePort.md). MDN and Node.js expose the same constructor.
+create an unconnected [MessagePort](MessagePort.md).
 
 ## Properties
         

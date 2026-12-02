@@ -7,7 +7,7 @@ carrying an event type, the DOM event flags and the propagation/cancellation met
 fibjs has no DOM tree and no event dispatch pipeline: EventTarget is the [EventEmitter](EventEmitter.md) class
 (on/off/emit, without dispatchEvent), so a DOMEvent is a stand-alone [object](object.md) that you create,
 pass to listeners yourself and read; the runtime never produces one. The class exists for
-Node.js and Web compatibility, where `new [Event](Event.md)(type, init)` creates synthetic event objects.
+Web compatibility, where `new [Event](Event.md)(type, init)` creates synthetic event objects.
 
 Concepts:
 

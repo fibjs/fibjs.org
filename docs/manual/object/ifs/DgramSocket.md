@@ -17,7 +17,7 @@ Concepts:
   split or merged; delivery, ordering and duplication are not guaranteed.
 - **Binding**: the socket is created unbound; bind assigns the local address and emits
   'listening' during the call, so the synchronous form returns after the event has been handled
-  (Node.js emits it on a later tick). send on an unbound socket binds it first to a random port
+  (the event is emitted on a later tick). send on an unbound socket binds it first to a random port
   on 0.0.0.0 or ::.
 - **Call forms**: bind and send follow the asynchronous conventions of the [module](../../module/ifs/module.md) — without a
   callback they block the calling fiber and return the result, with a trailing callback they run
@@ -29,7 +29,7 @@ Concepts:
 - **Lifetime**: close releases the handle and emits 'close'; the address and buffer-size getters
   then fail with EBADF, so do not reuse the socket. A bound socket keeps the [process](../../module/ifs/process.md) alive until
   close or unref; ref restores the keep-alive.
-- **Node.js differences**: create instances with [dgram.createSocket](../../module/ifs/dgram.md#createSocket) only (new [dgram.Socket](../../module/ifs/dgram.md#Socket)() is
+- **Creation and limits**: create instances with [dgram.createSocket](../../module/ifs/dgram.md#createSocket) only (new [dgram.Socket](../../module/ifs/dgram.md#Socket)() is
   not constructible); there is no recv method; bind(opts) reads only the required port and
   address keys; errors are thrown rather than emitted through 'error'; and there are no
   setTTL/setMulticastLoopback/setMulticastInterface, source-specific membership or connect
@@ -323,7 +323,7 @@ informational: fibjs never warns when the number of listeners exceeds it.
 **Binds the socket to a local port and address and starts delivering received datagrams to the 'message' event**
 
 ```JavaScript
-DgramSocket.bind(Integer port = 0,
+DgramSocket DgramSocket.bind(Integer port = 0,
     String addr = "") async;
 ```
 
@@ -331,15 +331,18 @@ Parameters:
 * port: Integer, the local port, 0 to let the operating system choose
 * addr: String, the local address, empty to bind every local address
 
+Returns:
+* DgramSocket, returns the current socket [object](object.md)
+
 port defaults to 0, which asks the operating system for a free port (read it back with
 address); addr defaults to "", which binds every local address (0.0.0.0 for udp4, :: for
 udp6). The recvBufferSize and sendBufferSize options passed to createSocket are applied
 here. The same operation is also available as bind(opts) with an options [object](object.md).
 
 The 'listening' event is emitted during bind — in the synchronous form it has already been
-handled when the call returns — while Node.js emits it on a later tick. Binding a socket
-that is already bound throws error 20009, and binding a port in use throws EADDRINUSE.
-Node.js additionally accepts exclusive/fd options; fibjs does not.
+handled when the call returns. Binding a socket
+that is already bound throws error 20009 (code `ERR_SOCKET_ALREADY_BOUND`), and binding a port
+in use throws EADDRINUSE.
 
 Example — bind to an ephemeral port and report the assigned address:
 
@@ -362,11 +365,14 @@ socket.close();
 **Binds the socket with an options [object](object.md); both `port` and `address` are required**
 
 ```JavaScript
-DgramSocket.bind(Object opts) async;
+DgramSocket DgramSocket.bind((required Integer port, required String address) opts) async;
 ```
 
 Parameters:
-* opts: Object, the binding options
+* opts: (required Integer port, required String address), the binding options
+
+Returns:
+* DgramSocket, returns the current socket [object](object.md)
 
 The options [object](object.md) accepts:
 
@@ -378,7 +384,7 @@ The options [object](object.md) accepts:
 })
 ```
 
-Unlike Node.js, exclusive, fd and the remaining bind options are not read, and a missing
+The exclusive, fd and remaining bind options are not read, and a missing
 key throws error 20002. The 'listening' event and the error behavior are the same as in the
 port/address form above.
 
@@ -398,22 +404,23 @@ Parameters:
 * address: String, the destination address or host name, empty for the loopback address
 
 Returns:
-* Integer, the number of bytes sent
+* Integer, the byte length of the datagram payload
 
 msg may be a [Buffer](Buffer.md) or a string, which is encoded as utf8; the whole payload becomes one
 datagram. address defaults to the loopback address of the socket family (127.0.0.1 for
-udp4, ::1 for udp6), unlike Node.js which requires it; a host name is accepted and resolved
+udp4, ::1 for udp6); a host name is accepted and resolved
 through the system resolver, which throws ENOTFOUND or EAI_AGAIN for unknown names.
 
 An unbound socket is bound automatically first (emitting 'listening') to a random port on
 every local address. A payload larger than 65507 bytes for udp4 (65527 for udp6) throws
-EMSGSIZE, and sending to a broadcast address without setBroadcast(true) throws EACCES. The
-trailing callback form receives (err, bytes); sendSync/sendAsync and the promises namespace
-are generated as well.
+EMSGSIZE, and sending to a broadcast address without setBroadcast(true) throws EACCES. A
+datagram is all-or-nothing, so the returned count is the byte length of the payload: a short
+count is never reported, failures throw instead. The trailing callback form receives
+(err, bytes); sendSync/sendAsync and the promises namespace are generated as well.
 
 The byte-range form send(msg, offset, length, port, address) sends the slice
 [offset, offset + length) of the utf8-encoded payload and throws error 20004 for a negative
-offset or a non-positive length.
+offset or a non-positive length; it returns the byte length of that slice.
 
 Example — send the last word of a larger payload:
 
@@ -461,7 +468,7 @@ Parameters:
 * address: String, the destination address or host name, empty for the loopback address
 
 Returns:
-* Integer, the number of bytes sent
+* Integer, the byte length of the slice that was sent
 
 offset and length are byte counts; a string msg is encoded as utf8 before slicing. offset
 must be non-negative and length positive, otherwise error 20004 is thrown. The destination
@@ -479,8 +486,7 @@ Returns:
 * (String family, String address, Integer port), the bound address information
 
 family is 'IPv4' or 'IPv6'. A bound socket is required: before bind (and after close) the
-underlying handle is not available and the call throws EBADF, comparable to the
-ERR_SOCKET_DGRAM_NOT_RUNNING error of Node.js. A socket bound implicitly by send can be
+underlying handle is not available and the call throws EBADF. A socket bound implicitly by send can be
 queried too.
 
 --------------------------
@@ -488,12 +494,17 @@ queried too.
 **Closes the socket and releases the underlying handle**
 
 ```JavaScript
-DgramSocket.close();
+DgramSocket DgramSocket.close();
 ```
 
+Returns:
+* DgramSocket, returns the current socket [object](object.md)
+
 The 'close' event is emitted when the handle has been released; no further 'message' events
-are delivered. A second close throws error 20009 ('[dgram](../../module/ifs/dgram.md): socket is already closing.'),
-whereas Node.js throws ERR_SOCKET_DGRAM_NOT_RUNNING. Do not use the socket after close:
+are delivered. A second close throws error 20009 (code `ERR_SOCKET_DGRAM_NOT_RUNNING`,
+message '[dgram](../../module/ifs/dgram.md): socket is already closing.'). The same code and class come back from
+`send` on a closed socket, because the implicit bind refuses a handle that is closing.
+Do not use the socket after close:
 address and the buffer-size getters fail with EBADF. The close(Function() callback)
 overload is equivalent to close() with a listener on the 'close' event.
 
@@ -501,11 +512,14 @@ overload is equivalent to close() with a listener on the 'close' event.
 **Closes the socket and calls back when the handle has been released**
 
 ```JavaScript
-DgramSocket.close(Function() callback);
+DgramSocket DgramSocket.close(Function() callback);
 ```
 
 Parameters:
 * callback: Function(), the function called on the 'close' event
+
+Returns:
+* DgramSocket, returns the current socket [object](object.md)
 
 The callback is registered as a 'close' listener, so it runs asynchronously after the close
 completes; it receives no arguments and errors are not reported to it.
@@ -572,8 +586,7 @@ The socket must be bound before joining. multicastInterface selects the local in
 its address; when it is empty the operating system picks one, and addMembership can be
 called once per interface to join on several of them. Membership is released by
 dropMembership or automatically when the socket is closed or the [process](../../module/ifs/process.md) exits, so most
-programs never call dropMembership explicitly. An invalid address throws EINVAL. Node.js
-additionally offers source-specific membership and interface/TTL helpers, fibjs does not.
+programs never call dropMembership explicitly. An invalid address throws EINVAL.
 
 Example — join a group and receive a datagram sent to it (needs a multicast-capable
 interface):
@@ -642,7 +655,7 @@ Parameters:
 
 ttl is 0 to 255 and defaults to 1, so a multicast datagram stays on the local network; a
 value outside the range throws EINVAL. The option affects multicast destinations only, not
-the unicast time-to-live, and Node.js exposes the same setter.
+the unicast time-to-live.
 
 --------------------------
 ### setRecvBufferSize
@@ -688,7 +701,7 @@ Parameters:
 Broadcast is disabled by default, and a send to an address such as 255.255.255.255 then
 throws EACCES; call setBroadcast(true) first. When the host has no route for the broadcast
 address the send fails with EHOSTUNREACH or ENETUNREACH instead. Receiving broadcast
-traffic needs no option, and Node.js exposes the same setter.
+traffic needs no option.
 
 --------------------------
 ### ref
@@ -702,7 +715,7 @@ Returns:
 * DgramSocket, the socket itself
 
 A bound socket holds a reference that prevents the [process](../../module/ifs/process.md) from exiting; ref restores that
-reference after unref. Node.js has the same pair.
+reference after unref.
 
 --------------------------
 ### unref
@@ -717,7 +730,6 @@ Returns:
 
 unref removes the keep-alive reference, so a program whose only remaining work is receiving
 datagrams can exit; processing continues while other references keep the loop alive.
-Node.js has the same method.
 
 --------------------------
 ### on
@@ -744,11 +756,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object DgramSocket.on(Object map);
+Object DgramSocket.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -788,22 +800,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object DgramSocket.addListener(Object map);
+Object DgramSocket.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -888,11 +900,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object DgramSocket.prependListener(Object map);
+Object DgramSocket.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -925,11 +937,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object DgramSocket.once(Object map);
+Object DgramSocket.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -960,11 +972,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object DgramSocket.prependOnceListener(Object map);
+Object DgramSocket.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1026,11 +1038,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object DgramSocket.off(Object map);
+Object DgramSocket.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1055,7 +1067,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -1070,22 +1082,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object DgramSocket.removeListener(Object map);
+Object DgramSocket.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -1139,8 +1151,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -1162,32 +1173,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-DgramSocket.setMaxListeners(Integer n);
+EventEmitter DgramSocket.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer DgramSocket.getMaxListeners();
+Integer DgramSocket.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -1299,7 +1335,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit
@@ -1396,7 +1432,7 @@ event DgramSocket.error();
 ```
 
 bind and send report failures by throwing (or through the callback), so DgramSocket itself
-never emits 'error'. As in Node.js, emitting 'error' without a listener throws.
+never emits 'error'. Emitting 'error' without a listener throws.
 
 --------------------------
 ### listening
@@ -1407,8 +1443,7 @@ event DgramSocket.listening();
 ```
 
 The event is emitted during bind, so in the synchronous form it has already been delivered
-when bind returns; binding implicitly inside send emits it too. Node.js emits 'listening' on
-a later tick.
+when bind returns; binding implicitly inside send emits it too.
 
 --------------------------
 ### message
@@ -1416,12 +1451,12 @@ a later tick.
 
 ```JavaScript
 event DgramSocket.message(Buffer msg,
-    NObject rinfo);
+    (required String address, required String family, required Integer port, required Integer size) rinfo);
 ```
 
 Parameters:
 * msg: [Buffer](Buffer.md), the received datagram
-* rinfo: NObject, the remote information of the sender
+* rinfo: (required String address, required String family, required Integer port, required Integer size), the remote information of the sender
 
 msg is a [Buffer](Buffer.md) with exactly the bytes of one datagram. rinfo is an [object](object.md) with `address`
 (the sender address), `family` ('IPv4' or 'IPv6'), `port` (the sender port) and `size` (the

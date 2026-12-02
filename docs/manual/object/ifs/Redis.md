@@ -28,7 +28,7 @@ Concepts:
 - **Replies and their [types](../../module/ifs/types.md)**: a status or bulk-string reply arrives as a [Buffer](Buffer.md), an
   integer reply as a Number, nil as null and an array as an Array whose elements follow
   the same rules. A server error reply throws an Error whose message is the server text
-  and whose number is 20024.
+  and whose number is ERR_INVALID_STATE.
 - **Connection lifecycle**: [db.openRedis](../../module/ifs/db.md#openRedis) connects before it returns, so an unreachable
   server throws the socket error (ECONNREFUSED with number 111, or a resolver error such
   as getaddrinfo ENOTFOUND) rather than a database error. close releases the connection
@@ -177,7 +177,7 @@ argument is decoded as UTF-8 text, so a binary payload loses bytes that are not 
 UTF-8 - use the typed members for binary data. The reply is the raw RESP value: a
 status or bulk string as a [Buffer](Buffer.md), an integer as a Number, nil as null and an array as
 an Array, with the same rules applied to nested elements. A server error reply throws
-an Error whose message is the server text and whose number is 20024.
+an Error whose message is the server text and whose number is ERR_INVALID_STATE.
 
 Use it for commands with no dedicated member, such as SCAN or SORT.
 
@@ -269,11 +269,11 @@ key and value are sent byte-for-byte as Buffers and as UTF-8 text as strings.
 **Sets several key/value pairs at once, replacing the keys**
 
 ```JavaScript
-Redis.mset(Object kvs);
+Redis.mset(KVMap kvs);
 ```
 
 Parameters:
-* kvs: Object, the key/value pairs to set, as property names and values
+* kvs: [KVMap](../../object/ifs/KVMap.md), the key/value pairs to set, as property names and values
 
 MSET. The property names of kvs are the keys and the property values are the values,
 in property order. Each value is converted through its JavaScript string form, so a
@@ -319,11 +319,11 @@ form. The member reports no result.
 **Sets several key/value pairs at once only when all the keys are missing**
 
 ```JavaScript
-Redis.msetNX(Object kvs);
+Redis.msetNX(KVMap kvs);
 ```
 
 Parameters:
-* kvs: Object, the key/value pairs to set, as property names and values
+* kvs: [KVMap](../../object/ifs/KVMap.md), the key/value pairs to set, as property names and values
 
 MSETNX. The [object](object.md) form takes the property names as keys and the property values as
 values, in property order. The whole group is written only when none of the keys
@@ -658,14 +658,14 @@ on a key that may hold another type.
 **Returns the keys matching a glob pattern**
 
 ```JavaScript
-NArray Redis.keys(String pattern);
+Buffer Redis.keys(String pattern);
 ```
 
 Parameters:
 * pattern: String, the glob pattern to match
 
 Returns:
-* NArray, an array of [Buffer](Buffer.md) key names
+* [Buffer](Buffer.md), an array of [Buffer](Buffer.md) key names
 
 KEYS. The pattern supports `*`, `?`, character classes (`[abc]`, `[^a]`, `[a-z]`) and
 the backslash escape, and it matches the whole key name. The result is an array of
@@ -858,11 +858,11 @@ second connection for pub and for ordinary commands.
 **Subscribes one callback to each channel of a map**
 
 ```JavaScript
-Redis.sub(Object map);
+Redis.sub(EventMap map);
 ```
 
 Parameters:
-* map: Object, the channel/callback map
+* map: [EventMap](../../object/ifs/EventMap.md), the channel/callback map
 
 SUBSCRIBE with every property of map: the property names are the channels and the
 property values the callback functions. The whole map is sent as one command. A
@@ -915,11 +915,11 @@ dropped.
 **Removes the listed callbacks of several channels**
 
 ```JavaScript
-Redis.unsub(Object map);
+Redis.unsub(EventMap map);
 ```
 
 Parameters:
-* map: Object, the channel/callback map
+* map: [EventMap](../../object/ifs/EventMap.md), the channel/callback map
 
 The property names of map are the channels and the property values the callbacks to
 remove. An UNSUBSCRIBE with the affected channels is sent when at least one
@@ -947,11 +947,11 @@ first subscription switches the connection to subscriber mode.
 **Subscribes one callback to each channel pattern of a map**
 
 ```JavaScript
-Redis.psub(Object map);
+Redis.psub(EventMap map);
 ```
 
 Parameters:
-* map: Object, the pattern/callback map
+* map: [EventMap](../../object/ifs/EventMap.md), the pattern/callback map
 
 PSUBSCRIBE with every property of map: the property names are the patterns and the
 property values the callback functions, in one command. A property value that is not a
@@ -1002,11 +1002,11 @@ PUNSUBSCRIBE with all the patterns in one command.
 **Removes the listed callbacks of several patterns**
 
 ```JavaScript
-Redis.unpsub(Object map);
+Redis.unpsub(EventMap map);
 ```
 
 Parameters:
-* map: Object, the pattern/callback map
+* map: [EventMap](../../object/ifs/EventMap.md), the pattern/callback map
 
 The property names of map are the patterns and the property values the callbacks to
 remove. A PUNSUBSCRIBE with the affected patterns is sent when at least one
@@ -1154,7 +1154,7 @@ Parameters:
 
 RESTORE key ttl data. The ttl is in milliseconds and 0 keeps the key persistent; the
 payload is sent byte-for-byte, so a [Buffer](Buffer.md) from dump round-trips unchanged. The server
-rejects the command with error 20024 when the key already exists or when the payload
+rejects the command with ERR_INVALID_STATE when the key already exists or when the payload
 is not a valid dump. No result is reported.
 
 --------------------------

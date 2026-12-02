@@ -28,17 +28,15 @@ Concepts:
   timer can clear itself. A callback that waits (I/O, `coroutine.sleep`) yields and lets other
   timers run, while a callback that blocks the CPU blocks all JavaScript until it returns.
 - **Delay clamping**: the delay is a number of milliseconds; values less than 1 or greater than
-  2^31-1 are clamped to 1, and a fractional delay is truncated. `setTimeout` defaults a missing
-  delay to 1ms, while `setInterval` requires it. `NaN` and non-numeric strings throw a TypeError
-  (Node.js converts them to 1 and prints a warning).
+  2^31-1 are clamped to 1, and a fractional delay is truncated. Both `setTimeout` and
+  `setInterval` default a missing delay to 1ms. `NaN` and non-numeric strings throw a TypeError.
 - **High-resolution interval**: `setHrInterval` uses a VM interrupt and can call back at any time,
   including while JavaScript is running; its callback must not modify state used by other code nor
-  call asynchronous APIs. It is a fibjs extension with no Node.js equivalent.
+  call asynchronous APIs. It is an extension of the [module](module.md).
 - **Scheduling order**: after the current task, `process.nextTick` callbacks run first, then V8
   micro-tasks, then `setImmediate`, then timers; an immediate therefore runs before a
   `setTimeout(callback, 0)` timer. See the [global](global.md) [object](../../object/ifs/object.md) for the fiber and event loop model.
-- **Node.js comparison**: Node.js returns `Timeout` and `Immediate` objects with `refresh`,
-  `hasRef` and `Symbol.dispose`; fibjs returns one [Timer](../../object/ifs/Timer.md) class with `ref`, `unref`, `clear` and
+- **[Timer](../../object/ifs/Timer.md) objects**: one [Timer](../../object/ifs/Timer.md) class with `ref`, `unref`, `clear` and
   `stopped`. All four clear functions accept any [Timer](../../object/ifs/Timer.md) [object](../../object/ifs/object.md), so they are interchangeable.
 
 Import:
@@ -111,11 +109,11 @@ console.log('end');
 
 Notes:
 
-- `setHrInterval` and `call` are fibjs extensions; Node.js has no equivalent member, and Node.js
-  `Timeout#refresh`/`hasRef` do not exist on the fibjs [Timer](../../object/ifs/Timer.md).
-- `timers/promises` exists with `setTimeout` and `setImmediate` but has no `setInterval` iterator.
-- A callback that is not a function throws a TypeError with number 20005; Node.js throws
-  `ERR_INVALID_ARG_TYPE`.
+- `setHrInterval` and `call` are extensions of the [module](module.md).
+- `timers/promises` provides `setTimeout`, `setImmediate` and a `setInterval` async
+  iterator that yields an empty [object](../../object/ifs/object.md) per tick and stops on an aborted `signal` or
+  when the consumer breaks out of the loop.
+- A callback that is not a function throws a TypeError with number 20005.
 
 ## Static Methods
         
@@ -144,8 +142,8 @@ The arguments in args are passed to the callback unchanged, and `this` inside th
 the returned [Timer](../../object/ifs/Timer.md) [object](../../object/ifs/object.md). The timer keeps the [process](process.md) alive until it fires or is cleared; call
 `[Timer](../../object/ifs/Timer.md)#unref` on the returned [object](../../object/ifs/object.md) to let the [process](process.md) exit while the timer is pending.
 
-Unlike Node.js there is no `refresh`/`hasRef` on the returned [object](../../object/ifs/object.md), and a `NaN` delay is
-rejected instead of being treated as 1ms.
+There is no `refresh`/`hasRef` on the returned [object](../../object/ifs/object.md), and a `NaN` delay is
+rejected.
 
 Example — the callback receives the extra argument and the timer as `this`:
 
@@ -173,8 +171,7 @@ or `setHrInterval` is cancelled, while a non-timer value is silently ignored. Cl
 same timer repeatedly does not raise an error, and a timer that already fired is simply left
 stopped.
 
-The four clear functions are interchangeable because they all accept any [Timer](../../object/ifs/Timer.md); Node.js instead
-routes `clearTimeout` to `Timeout` objects only.
+The four clear functions are interchangeable because they all accept any [Timer](../../object/ifs/Timer.md).
 
 Example — clearing an interval through clearTimeout and ignoring invalid values:
 
@@ -196,25 +193,38 @@ timers.clearTimeout({});
 
 ```JavaScript
 static Timer timers.setInterval(Function(...args) callback,
-    Number timeout,
+    Number timeout = 1,
     ...args);
 ```
 
 Parameters:
 * callback: Function(...args), callback function
-* timeout: Number, interval time in milliseconds
+* timeout: Number, interval time in milliseconds, default 1
 * args: ..., additional arguments passed to the callback function, optional
 
 Returns:
 * [Timer](../../object/ifs/Timer.md), returns a timer [object](../../object/ifs/object.md)
 
-The delay is required and is clamped like setTimeout; unlike Node.js there is no 1ms default,
-and omitting it throws a TypeError (parameter not optional). The next run is scheduled timeout
-milliseconds after the previous callback returns, so a slow callback reduces the frequency.
+The delay defaults to 1ms when omitted and is clamped like setTimeout, so
+`setInterval(fn)` and `setInterval(fn, 1)` are the same timer. The next run is
+scheduled timeout milliseconds after the previous callback returns, so a slow
+callback reduces the frequency.
 
 The timer keeps running until `clearInterval` or `[Timer](../../object/ifs/Timer.md)#clear` is called, or it clears itself
 inside the callback through `this`. The arguments in args are passed to every run, and a
 repeating timer keeps the [process](process.md) alive forever unless it is cleared or unreferenced.
+
+Example — a repeating timer that clears itself after three runs:
+
+```JavaScript
+const timers = require('timers');
+
+let runs = 0;
+const timer = timers.setInterval(function() {
+    console.log(++runs); // 1, 2, 3
+    if (runs === 3) this.clear();
+}, 5);
+```
 
 --------------------------
 ### clearInterval
@@ -311,7 +321,7 @@ for a delay. There is no delay parameter and the timer fires exactly once, so th
 [Timer](../../object/ifs/Timer.md) is only useful to cancel it or to release its keep-alive hold with `[Timer](../../object/ifs/Timer.md)#unref`.
 
 The arguments in args are passed to the callback unchanged and `this` is the returned [Timer](../../object/ifs/Timer.md)
-[object](../../object/ifs/object.md). Node.js returns an `Immediate` [object](../../object/ifs/object.md) without a `stopped` property.
+[object](../../object/ifs/object.md).
 
 Example — immediates run after the current task and before 1ms timers:
 
@@ -368,8 +378,8 @@ with number 20021 is thrown at the call site; the interrupted function cannot ca
 execution continues normally after the call. An error thrown by func itself is propagated
 unchanged.
 
-This is a fibjs extension: Node.js has no equivalent member, only the promise-based timeouts of
-`timers/promises`, which do not interrupt running code.
+This is an extension of the [module](module.md); the promise-based timeouts of
+`timers/promises` do not interrupt running code.
 
 Example — normal return and interruption:
 

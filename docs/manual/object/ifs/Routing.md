@@ -21,16 +21,17 @@ Concepts:
   replaced by the last capture when the rule hands the rest of the [path](../../module/ifs/path.md) to a
   nested routing, by the single capture when the match has exactly one
   top-level group, and cleared otherwise.
-- **Ordering**: a rule added later is matched first, so add the general rule
-  before the specific one when the specific one must win. append(route)
+- **Ordering**: a rule added earlier is matched first, so add the specific
+  rule before the general one when the specific rule must win. append(route)
   copies the rules of another Routing with their relative order and empties
-  the source.
+  the source; the transferred rules keep their order after the rules already
+  present, so the existing rules keep priority.
 - **Method and host**: the get/post/put/del/patch/find helpers (and the method
   argument of append) accept only the given [http](../../module/ifs/http.md) method, `"*"` accepts every
   method and `"host"` matches the Host header instead of the address; a host
   pattern matches the labels of the host name with `*` and ignores the port.
 - **[Handler](Handler.md) forms**: the value of a rule may be a [Handler](Handler.md) [object](object.md), an array of
-  handlers (a [Chain](Chain.md)), a function `(req, ...captures) => any` (an [http](../../module/ifs/http.md) request
+  handlers (a [Chain](Chain.md)), a function `(req, ...captures) => void` (an [http](../../module/ifs/http.md) request
   also receives its response as the last argument), a routing map [object](object.md) or a
   [path](../../module/ifs/path.md)/address string.
 - **No match**: [mq.invoke](../../module/ifs/mq.md#invoke) raises `Routing: unknown routing: <value>` when no
@@ -100,10 +101,10 @@ Example 3 — rule priority and a nested routing:
 ```JavaScript
 const mq = require('mq');
 
-// the rules added later are matched first
+// the rules added earlier are matched first
 const app = new mq.Routing();
-app.get('/api/:name', (req, name) => console.log('param ' + name));
 app.get('/api/status', (req) => console.log('status'));
+app.get('/api/:name', (req, name) => console.log('param ' + name));
 
 const msg = new mq.Message();
 msg.value = '/api/status';
@@ -148,18 +149,18 @@ digraph {
 **Creates a message handler routing [object](object.md)**
 
 ```JavaScript
-new Routing(Object map = {});
+new Routing(HandlerMap map = {});
 ```
 
 Parameters:
-* map: Object, initialization routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), initialization routing parameters
 
 map maps match patterns to handlers; every accepted handler form may be
 used as a value. An empty map (the default) builds a router without rules,
 to be filled with append and the method helpers. The related
 `Routing(method, map)` constructor scopes the same map to one [http](../../module/ifs/http.md) method.
-The rules of a map keep their enumeration order and are matched from the
-last to the first, like rules added one by one.
+The rules of a map keep their enumeration order and are matched in that
+order, like rules added one by one.
 
 Example — a map plus a rule added afterwards:
 
@@ -184,12 +185,12 @@ mq.invoke(app, msg); // b
 
 ```JavaScript
 new Routing(String method,
-    Object map);
+    HandlerMap map);
 ```
 
 Parameters:
 * method: String, the [http](../../module/ifs/http.md) request method to accept, "*" accepts all methods
-* map: Object, initialization routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), initialization routing parameters
 
 Like `Routing(map)`, but every rule of the map accepts only the given [http](../../module/ifs/http.md)
 method: `"*"` accepts all methods and `"host"` matches the Host header of
@@ -239,7 +240,8 @@ Returns:
 The rules of route are copied into this router with their relative order
 preserved and route is left empty, so appending the same [object](object.md) twice only
 transfers the rules once. As with every append form, the transferred rules
-are matched before the rules already present in this router.
+are matched after the rules already present in this router, so the existing
+rules keep priority.
 
 Example — merge a sub-router:
 
@@ -264,19 +266,19 @@ mq.invoke(first, msg); // second /b
 **Adds a group of routing rules**
 
 ```JavaScript
-Routing Routing.append(Object map);
+Routing Routing.append(HandlerMap map);
 ```
 
 Parameters:
-* map: Object, routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), routing parameters
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
 
 Every entry of map becomes a rule with the `"*"` method scope, exactly as
 if the entries were appended one by one with `append(pattern, hdlr)`; the
-entries are matched from the last to the first of the enumeration. The
-method-specific group helpers (get, post, del, put, patch, find, all) call
+entries are matched in enumeration order. The method-specific group helpers
+(get, post, del, put, patch, find, all) call
 this form with their method instead of `"*"`.
 
 --------------------------
@@ -284,12 +286,12 @@ this form with their method instead of `"*"`.
 
 ```JavaScript
 Routing Routing.append(String pattern,
-    Function(Message req, ...params) => Value hdlr);
+    Function(Message req, ...params) => void hdlr);
 ```
 
 Parameters:
 * pattern: String, message match pattern
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Message](Message.md) req, ...params) => Value | Object | String, the route handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Message](Message.md) req, ...params) => void, the route handler
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -300,13 +302,13 @@ raw regular expression); the captures are URL-decoded into params and
 passed to the handler. hdlr may be given in any of these forms:
 - a [Handler](Handler.md) [object](object.md), invoked as it is;
 - an array of handlers, wrapped in a [Chain](Chain.md) and invoked in order;
-- a handler function `(req, ...captures) => any`, called with the routed
+- a handler function `(req, ...captures) => void`, called with the routed
   message and the captured groups (also readable as req.params); an [http](../../module/ifs/http.md)
   request receives its response as the last argument;
 - a routing map [object](object.md), whose values are handlers in these same forms;
 - a [path](../../module/ifs/path.md)/address string.
 A handler that is itself a routing receives the remaining [path](../../module/ifs/path.md) in value.
-The new rule is matched before the rules already present.
+The new rule is matched after the rules already present.
 
 --------------------------
 **Adds a routing rule with a method scope**
@@ -314,13 +316,13 @@ The new rule is matched before the rules already present.
 ```JavaScript
 Routing Routing.append(String method,
     String pattern,
-    Function(Message req, ...params) => Value hdlr);
+    Function(Message req, ...params) => void hdlr);
 ```
 
 Parameters:
 * method: String, the [http](../../module/ifs/http.md) request method to accept; "*" accepts all methods, "host" matches virtual host names
 * pattern: String, message match pattern
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Message](Message.md) req, ...params) => Value | Object | String, the route handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Message](Message.md) req, ...params) => void, the route handler
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -356,11 +358,11 @@ mq.invoke(app, req); // any method
 **Adds a group of routing rules for [http](../../module/ifs/http.md) host names**
 
 ```JavaScript
-Routing Routing.host(Object map);
+Routing Routing.host(HandlerMap map);
 ```
 
 Parameters:
-* map: Object, routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), routing parameters
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -375,12 +377,12 @@ and handler-form rules as `append(Object)`.
 
 ```JavaScript
 Routing Routing.host(String pattern,
-    Function(Message req, ...params) => Value hdlr);
+    Function(Message req, ...params) => void hdlr);
 ```
 
 Parameters:
 * pattern: String, message match pattern
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Message](Message.md) req, ...params) => Value | Object | String, the route handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Message](Message.md) req, ...params) => void, the route handler
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -419,11 +421,11 @@ mq.invoke(app, req); // root vhost
 **Adds a group of routing rules that accept all [http](../../module/ifs/http.md) methods**
 
 ```JavaScript
-Routing Routing.all(Object map);
+Routing Routing.all(HandlerMap map);
 ```
 
 Parameters:
-* map: Object, routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), routing parameters
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -437,12 +439,12 @@ explicit next to the method-specific group helpers.
 
 ```JavaScript
 Routing Routing.all(String pattern,
-    Function(Message req, ...params) => Value hdlr);
+    Function(Message req, ...params) => void hdlr);
 ```
 
 Parameters:
 * pattern: String, message match pattern
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Message](Message.md) req, ...params) => Value | Object | String, the route handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Message](Message.md) req, ...params) => void, the route handler
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -457,11 +459,11 @@ pattern must be added after.
 **Adds a group of GET method routing rules**
 
 ```JavaScript
-Routing Routing.get(Object map);
+Routing Routing.get(HandlerMap map);
 ```
 
 Parameters:
-* map: Object, routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), routing parameters
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -475,12 +477,12 @@ match these rules and fall through to the other rules of the router.
 
 ```JavaScript
 Routing Routing.get(String pattern,
-    Function(Message req, ...params) => Value hdlr);
+    Function(Message req, ...params) => void hdlr);
 ```
 
 Parameters:
 * pattern: String, message match pattern
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Message](Message.md) req, ...params) => Value | Object | String, the route handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Message](Message.md) req, ...params) => void, the route handler
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -495,11 +497,11 @@ is not matched by the rule.
 **Adds a group of routing rules that accept the [http](../../module/ifs/http.md) POST method**
 
 ```JavaScript
-Routing Routing.post(Object map);
+Routing Routing.post(HandlerMap map);
 ```
 
 Parameters:
-* map: Object, routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), routing parameters
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -513,12 +515,12 @@ get rules on the same pattern to separate reading from writing.
 
 ```JavaScript
 Routing Routing.post(String pattern,
-    Function(Message req, ...params) => Value hdlr);
+    Function(Message req, ...params) => void hdlr);
 ```
 
 Parameters:
 * pattern: String, message match pattern
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Message](Message.md) req, ...params) => Value | Object | String, the route handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Message](Message.md) req, ...params) => void, the route handler
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -532,11 +534,11 @@ the body of the request is available to the handler through the message.
 **Adds a group of routing rules that accept the [http](../../module/ifs/http.md) DELETE method**
 
 ```JavaScript
-Routing Routing.del(Object map);
+Routing Routing.del(HandlerMap map);
 ```
 
 Parameters:
-* map: Object, routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), routing parameters
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -549,12 +551,12 @@ group form of `del(pattern, hdlr)`.
 
 ```JavaScript
 Routing Routing.del(String pattern,
-    Function(Message req, ...params) => Value hdlr);
+    Function(Message req, ...params) => void hdlr);
 ```
 
 Parameters:
 * pattern: String, message match pattern
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Message](Message.md) req, ...params) => Value | Object | String, the route handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Message](Message.md) req, ...params) => void, the route handler
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -567,11 +569,11 @@ continues to the handler. The captures follow `append(pattern, hdlr)`.
 **Adds a group of PUT method routing rules**
 
 ```JavaScript
-Routing Routing.put(Object map);
+Routing Routing.put(HandlerMap map);
 ```
 
 Parameters:
-* map: Object, routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), routing parameters
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -584,12 +586,12 @@ group form of `put(pattern, hdlr)`.
 
 ```JavaScript
 Routing Routing.put(String pattern,
-    Function(Message req, ...params) => Value hdlr);
+    Function(Message req, ...params) => void hdlr);
 ```
 
 Parameters:
 * pattern: String, message match pattern
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Message](Message.md) req, ...params) => Value | Object | String, the route handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Message](Message.md) req, ...params) => void, the route handler
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -603,11 +605,11 @@ the request body can be read as the representation to store.
 **Adds a group of PATCH method routing rules**
 
 ```JavaScript
-Routing Routing.patch(Object map);
+Routing Routing.patch(HandlerMap map);
 ```
 
 Parameters:
-* map: Object, routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), routing parameters
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -620,12 +622,12 @@ group form of `patch(pattern, hdlr)`.
 
 ```JavaScript
 Routing Routing.patch(String pattern,
-    Function(Message req, ...params) => Value hdlr);
+    Function(Message req, ...params) => void hdlr);
 ```
 
 Parameters:
 * pattern: String, message match pattern
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Message](Message.md) req, ...params) => Value | Object | String, the route handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Message](Message.md) req, ...params) => void, the route handler
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -638,11 +640,11 @@ continues to the handler. The captures follow `append(pattern, hdlr)`.
 **Adds a group of FIND method routing rules**
 
 ```JavaScript
-Routing Routing.find(Object map);
+Routing Routing.find(HandlerMap map);
 ```
 
 Parameters:
-* map: Object, routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), routing parameters
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -656,12 +658,12 @@ directory-style lookups; it is not part of the standard [http](../../module/ifs/
 
 ```JavaScript
 Routing Routing.find(String pattern,
-    Function(Message req, ...params) => Value hdlr);
+    Function(Message req, ...params) => void hdlr);
 ```
 
 Parameters:
 * pattern: String, message match pattern
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Message](Message.md) req, ...params) => Value | Object | String, the route handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Message](Message.md) req, ...params) => void, the route handler
 
 Returns:
 * Routing, returns the routing [object](object.md) itself
@@ -715,32 +717,28 @@ Parameters:
 * v: [object](object.md), the message or [object](object.md) to [process](../../module/ifs/process.md)
 
 Returns:
-* [Handler](Handler.md), returns the next handler
+* [Handler](Handler.md), returns the next handler, or null when this stage completes
 
-The call is a single stage of the pipeline: the handler processes v and
-the returned value is the next handler to run, or null when the message
-processing is finished. For a JavaScript handler this is the value the
-function returned (converted to a handler); for a routing it is the
-handler of the matched rule; for a chain it is the handler that should run
-next. The method is asynchronous and blocks the current fiber until the
-stage completes; [mq.invoke](../../module/ifs/mq.md#invoke) is the loop that keeps invoking the returned
-handler until null.
+The call is a single stage of the pipeline. A native handler may return
+the next handler to run; a JavaScript handler processes v, its return value
+is ignored, and this method returns null (callback-style wrappers return an
+internal wait handler). For a routing the result is the handler of the
+matched rule; for a chain it is the handler that should run next. The method
+is asynchronous and blocks the current fiber until the stage completes;
+[mq.invoke](../../module/ifs/mq.md#invoke) is the loop that keeps invoking a native handler chain until null.
 
-Example — run one stage and continue with the returned handler:
+Example — run a function handler:
 
 ```JavaScript
 const mq = require('mq');
 
 const step = new mq.Handler((v) => {
     console.log('stage: ' + v.value);
-    return new mq.Handler((v) => console.log('returned handler ran'));
 });
 
 const msg = new mq.Message();
 msg.value = 'x';
-const next = step.invoke(msg);
-console.log(next instanceof mq.Handler); // true
-next.invoke(msg);
+console.log(step.invoke(msg)); // null
 ```
 
 --------------------------

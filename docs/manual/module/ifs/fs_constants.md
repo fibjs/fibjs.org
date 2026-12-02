@@ -29,8 +29,8 @@ Concepts:
 - **Directory entries**: the UV_DIRENT_* ids are the libuv uv_dirent_type_t values reported
   by the directory scan; [fs.Dirent](fs.md#Dirent) exposes the same information through isXxx().
 - **Extensions and gaps**: O_SYMLINK, SEEK_*, the EXTENSIONLESS_FORMAT_* pair (reserved
-  format ids that mirror Node.js internals) and UV_FS_O_FILEMAP (0 here) are fibjs-specific;
-  Node's O_DIRECT and O_NOATIME are not provided.
+  format ids) and UV_FS_O_FILEMAP (0 here) are extensions;
+  O_DIRECT and O_NOATIME are not provided.
 
 Import:
 
@@ -606,7 +606,7 @@ const fs_constants.COPYFILE_FICLONE_FORCE = 4;
 
 --------------------------
 ### EXTENSIONLESS_FORMAT_JAVASCRIPT
-**Extensionless format id for JavaScript (reserved; mirrors Node.js internals)**
+**Extensionless format id for JavaScript (reserved)**
 
 ```JavaScript
 const fs_constants.EXTENSIONLESS_FORMAT_JAVASCRIPT = 0;
@@ -614,7 +614,7 @@ const fs_constants.EXTENSIONLESS_FORMAT_JAVASCRIPT = 0;
 
 --------------------------
 ### EXTENSIONLESS_FORMAT_WASM
-**Extensionless format id for WebAssembly (reserved; mirrors Node.js internals)**
+**Extensionless format id for WebAssembly (reserved)**
 
 ```JavaScript
 const fs_constants.EXTENSIONLESS_FORMAT_WASM = 1;

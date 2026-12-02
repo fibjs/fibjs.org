@@ -11,7 +11,7 @@ Concepts:
 - **startTime**: the recorded timestamp in milliseconds on the monotonic clock returned by
   [performance.now](../../module/ifs/performance.md#now)(); it can be overridden with the `startTime` option of [performance.mark](../../module/ifs/performance.md#mark).
 - **detail**: an arbitrary value attached at creation; it is `undefined` when the mark was created
-  without one (Node.js uses `null`).
+  without one.
 
 Obtained from:
 - `performance.getEntries()`, `performance.getEntriesByType('mark')` and
@@ -86,7 +86,7 @@ readonly Value PerformanceMark.detail;
 
 Holds whatever was passed as `detail` to [performance.mark](../../module/ifs/performance.md#mark): any type can be used, including
 objects and functions, and the value is returned by reference rather than copied. When the
-option was omitted the property is `undefined` (Node.js uses `null`).
+option was omitted the property is `undefined`.
 
 --------------------------
 ### name
@@ -109,8 +109,7 @@ readonly String PerformanceMark.entryType;
 ```
 
 The kind of timeline record: `mark` for a PerformanceMark and `measure` for a
-[PerformanceMeasure](PerformanceMeasure.md). Node.js offers further [types](../../module/ifs/types.md) such as `resource`, `function` and `gc`;
-fibjs produces only these two.
+[PerformanceMeasure](PerformanceMeasure.md); no other [types](../../module/ifs/types.md) are produced.
 
 --------------------------
 ### startTime

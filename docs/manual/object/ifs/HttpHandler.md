@@ -19,11 +19,13 @@ Concepts:
   stream) and serves it until the connection closes: read a request, invoke
   the wrapped handler, send the response, then repeat while keep-alive is on.
   The 500 response on a handler error and the 400 response on a malformed
-  request are produced by this class.
+  request are produced by this class. An HTTP/1.1 request without Host is
+  rejected with 400, and an `Expect: 100-continue` request receives the
+  interim 100 response before its body is read.
 - **Limits**: maxHeadersCount (number of header fields), maxHeaderSize (bytes
   of the header block) and maxBodySize (MB of the body) guard the request
-  parser; a request over any of them is answered with 400 Bad Request and the
-  connection is closed.
+  parser; a request over a header limit is answered with 431 and a request
+  over the body limit with 413, then the connection is closed.
 - **Response options**: enableEncoding compresses a suitable response when the
   request accepts gzip/deflate, serverName sets the Server header, and
   enableCrossOrigin answers the CORS preflight and adds the CORS headers.
@@ -91,7 +93,7 @@ const zlib = require('zlib');
 
 const handler = new http.Handler((req, res) => {
     res.setHeader('Content-Type', 'text/plain');
-    res.write('x'.repeat(200));
+    res.write('x'.repeat(2048));
 });
 handler.enableEncoding = true;
 
@@ -107,7 +109,7 @@ const text = raw.toString('binary');
 const headEnd = text.indexOf('\r\n\r\n', text.indexOf('\r\n\r\n') + 4);
 const head = text.slice(text.indexOf('\r\n\r\n') + 4, headEnd);
 console.log(head.indexOf('Content-Encoding: gzip') >= 0); // true
-console.log(zlib.gunzipSync(raw.slice(headEnd + 4)).length); // 200
+console.log(zlib.gunzipSync(raw.slice(headEnd + 4)).length); // 2048
 ```
 
 Notes:
@@ -137,11 +139,11 @@ digraph {
 **Creates an [http](../../module/ifs/http.md) protocol handler over a stream of [http](../../module/ifs/http.md) messages**
 
 ```JavaScript
-new HttpHandler(Function(HttpRequest req, HttpResponse res) => Value hdlr);
+new HttpHandler(Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => Value | Object | String, the request handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => void, the request handler
 
 hdlr may be given in any of these forms:
 - a [Handler](Handler.md) [object](object.md), invoked as it is;
@@ -169,9 +171,9 @@ Integer HttpHandler.maxHeadersCount;
 ```
 
 The limit counts the header fields of one request; a request with more
-fields is answered with 400 Bad Request and the connection is closed.
-Clients that send many cookies or a long header set may need a larger
-value; lower it to reject abusive requests early.
+fields is answered with 431 Request Header Fields Too Large and the
+connection is closed. Clients that send many cookies or a long header set
+may need a larger value; lower it to reject abusive requests early.
 
 Example — the limit is enforced by the parser:
 
@@ -190,7 +192,7 @@ handler.invoke(stm);
 
 stm.rewind();
 const text = stm.readAll().toString();
-console.log(text.slice(text.indexOf('HTTP/1.1 ')).indexOf('400 Bad Request') >= 0); // true
+console.log(text.slice(text.indexOf('HTTP/1.1 ')).indexOf('431 Request Header Fields Too Large') >= 0); // true
 ```
 
 --------------------------
@@ -202,9 +204,11 @@ Integer HttpHandler.maxHeaderSize;
 ```
 
 The limit is the size in bytes of the whole header block of one request; a
-request whose header block is larger is answered with 400 Bad Request and
-the connection is closed. It bounds the memory a single request can use
-for its headers independently of the field count.
+request whose header block is larger is answered with 431 Request Header
+Fields Too Large and the connection is closed. It bounds the memory a
+single request can use for its headers independently of the field count.
+The count includes each field line and its CRLF terminator; one individual
+line is also bounded by the same value.
 
 Example — a header block over the limit is rejected:
 
@@ -221,7 +225,7 @@ handler.invoke(stm);
 
 stm.rewind();
 const text = stm.readAll().toString();
-console.log(text.slice(text.indexOf('HTTP/1.1 ')).indexOf('400 Bad Request') >= 0); // true
+console.log(text.slice(text.indexOf('HTTP/1.1 ')).indexOf('431 Request Header Fields Too Large') >= 0); // true
 ```
 
 --------------------------
@@ -233,7 +237,7 @@ Integer HttpHandler.maxBodySize;
 ```
 
 The limit is expressed in megabytes and applies to the request body; a
-body over it is answered with 400 Bad Request and the connection is
+body over it is answered with 413 Content Too Large and the connection is
 closed. Raise it for upload endpoints, or lower it when the body is known
 to be small.
 
@@ -255,24 +259,26 @@ handler.invoke(stm);
 stm.rewind();
 const text = stm.readAll().toString();
 const response = text.slice(text.indexOf('\r\n\r\n') + 4 + body.length);
-console.log(response.indexOf('400 Bad Request') >= 0); // true
+console.log(response.indexOf('413 Request Entity Too Large') >= 0); // true
 ```
 
 --------------------------
 ### enableEncoding
-**Boolean, switch for the automatic decompression feature, disabled by default**
+**Boolean, switch for the automatic compression feature, disabled by default**
 
 ```JavaScript
 Boolean HttpHandler.enableEncoding;
 ```
 
-When enabled, a response whose body is longer than 128 bytes and shorter
-than 64 MB is compressed with gzip or deflate when the request advertises
-it through Accept-Encoding and the response has a compressible content
-type (text/* or one of the known document, script and archive [types](../../module/ifs/types.md)); the
+When enabled, a response whose body is between 1 KB and 1 MB is
+compressed with gzip or deflate when the request advertises it through
+Accept-Encoding and the response has a compressible content type (text/*
+or one of the known document, script and archive [types](../../module/ifs/types.md)). The
 Content-Encoding header is added and an existing one disables the
-compression. The body must be seekable, which the standard response body
-is.
+compression. A 206 response is never compressed, and an eligible response
+as well as a compressible 206 or 304 carries Vary: Accept-Encoding. A q=0
+parameter excludes a coding, so "gzip;q=0, deflate" selects deflate. The
+body must be seekable, which the standard response body is.
 
 Example — gzip an accepted response:
 
@@ -283,7 +289,7 @@ const zlib = require('zlib');
 
 const handler = new http.Handler((req, res) => {
     res.setHeader('Content-Type', 'text/plain');
-    res.write('x'.repeat(200));
+    res.write('x'.repeat(2048));
 });
 handler.enableEncoding = true;
 
@@ -299,7 +305,7 @@ const text = raw.toString('binary');
 const headEnd = text.indexOf('\r\n\r\n', text.indexOf('\r\n\r\n') + 4);
 const head = text.slice(text.indexOf('\r\n\r\n') + 4, headEnd);
 console.log(head.indexOf('Content-Encoding: deflate') >= 0); // true
-console.log(zlib.inflateSync(raw.slice(headEnd + 4)).length); // 200
+console.log(zlib.inflateSync(raw.slice(headEnd + 4)).length); // 2048
 ```
 
 --------------------------
@@ -375,20 +381,33 @@ console.log(stm.readAll().toString().indexOf('second') >= 0); // true
 **enables cross-origin requests**
 
 ```JavaScript
-HttpHandler.enableCrossOrigin(String allowHeaders = "Content-Type");
+HttpHandler.enableCrossOrigin(String allowHeaders = "Content-Type",
+    Object options = {});
 ```
 
 Parameters:
 * allowHeaders: String, specifies the accepted [http](../../module/ifs/http.md) header fields
+* options: Object, CORS options: origins (String or String[]) and credentials (Boolean, default false)
 
-Turns the handler into a CORS endpoint: when a request carries an Origin
-header, the response receives Access-Control-Allow-Credentials: true and
-Access-Control-Allow-Origin set to that origin, and an OPTIONS preflight
-is answered by the handler itself with Access-Control-Allow-Methods: *,
+Turns the handler into a CORS endpoint. When a request carries an Origin
+header, the origin is matched against the origins option and, when it is
+allowed, the response receives Access-Control-Allow-Origin set to that
+origin plus Vary: Origin. Access-Control-Allow-Credentials: true is sent
+only when options.credentials is true; it is off by default because
+credentials must never be enabled implicitly. An OPTIONS preflight is
+answered by the handler itself with Access-Control-Allow-Methods echoing
+Access-Control-Request-Method (or `*` when that header is absent),
 Access-Control-Max-Age: 1728000 and Access-Control-Allow-[Headers](Headers.md) set to
 allowHeaders. The wrapped handler is not called for the preflight.
 
-Example — answer a preflight for a custom header:
+options.origins accepts a string or an array of strings; a value of `*`
+matches any origin. When origins is omitted every origin is reflected,
+which keeps the historical behaviour and is suitable only for public
+endpoints. An origin that is not allowed receives no CORS headers; the
+request is still passed to the wrapped handler (a preflight is answered
+without the CORS headers).
+
+Example — answer a preflight for one trusted origin:
 
 ```JavaScript
 const http = require('http');
@@ -397,12 +416,16 @@ const io = require('io');
 const handler = new http.Handler((req, res) => {
     res.write('body');
 });
-handler.enableCrossOrigin('Content-Type, X-Token');
+handler.enableCrossOrigin('Content-Type, X-Token', {
+    origins: ['http://app.example.com'],
+    credentials: true
+});
 
 // the preflight request is answered by the handler itself
 const stm = new io.MemoryStream();
 stm.write(Buffer.from('OPTIONS /submit HTTP/1.1\r\nHost: example.com\r\n' +
-    'Origin: http://app.example.com\r\nConnection: close\r\n\r\n'));
+    'Origin: http://app.example.com\r\n' +
+    'Access-Control-Request-Method: POST\r\nConnection: close\r\n\r\n'));
 stm.rewind();
 handler.invoke(stm);
 
@@ -412,6 +435,7 @@ const origin = 'Access-Control-Allow-Origin: http://app.example.com';
 const headers = 'Access-Control-Allow-Headers: Content-Type, X-Token';
 console.log(response.indexOf(origin) >= 0); // true
 console.log(response.indexOf(headers) >= 0); // true
+console.log(response.indexOf('Vary: Origin') >= 0); // true
 ```
 
 --------------------------
@@ -459,32 +483,28 @@ Parameters:
 * v: [object](object.md), the message or [object](object.md) to [process](../../module/ifs/process.md)
 
 Returns:
-* [Handler](Handler.md), returns the next handler
+* [Handler](Handler.md), returns the next handler, or null when this stage completes
 
-The call is a single stage of the pipeline: the handler processes v and
-the returned value is the next handler to run, or null when the message
-processing is finished. For a JavaScript handler this is the value the
-function returned (converted to a handler); for a routing it is the
-handler of the matched rule; for a chain it is the handler that should run
-next. The method is asynchronous and blocks the current fiber until the
-stage completes; [mq.invoke](../../module/ifs/mq.md#invoke) is the loop that keeps invoking the returned
-handler until null.
+The call is a single stage of the pipeline. A native handler may return
+the next handler to run; a JavaScript handler processes v, its return value
+is ignored, and this method returns null (callback-style wrappers return an
+internal wait handler). For a routing the result is the handler of the
+matched rule; for a chain it is the handler that should run next. The method
+is asynchronous and blocks the current fiber until the stage completes;
+[mq.invoke](../../module/ifs/mq.md#invoke) is the loop that keeps invoking a native handler chain until null.
 
-Example — run one stage and continue with the returned handler:
+Example — run a function handler:
 
 ```JavaScript
 const mq = require('mq');
 
 const step = new mq.Handler((v) => {
     console.log('stage: ' + v.value);
-    return new mq.Handler((v) => console.log('returned handler ran'));
 });
 
 const msg = new mq.Message();
 msg.value = 'x';
-const next = step.invoke(msg);
-console.log(next instanceof mq.Handler); // true
-next.invoke(msg);
+console.log(step.invoke(msg)); // null
 ```
 
 --------------------------

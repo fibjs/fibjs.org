@@ -71,7 +71,7 @@ dns.resolve4('example.com', (err, addresses) => {
 ```
 
 ## Objects
-
+        
 ### Resolver
 **The Resolver class for an independent DNS channel**
 
@@ -83,7 +83,7 @@ A Resolver owns its own c-ares channel and server list; it is the class
 behind `dns.Resolver` and `dns.promises.Resolver`.
 
 ## Static Methods
-
+        
 ### resolve
 **Resolves a host name to the records of the requested type**
 
@@ -128,7 +128,7 @@ console.log(dns.resolveSoa('example.com').nsname);
 
 ```JavaScript
 static (Variant address, Integer family) dns.lookup(String hostname,
-    [object Object], [object Object], [object Object], [object Object], [object Object] options = {}) async;
+    (String | Integer family, Boolean all, Integer hints, Boolean verbatim, String order) options = {}) async;
 ```
 
 Parameters:
@@ -197,7 +197,7 @@ dns.lookup('127.0.0.1', 4, (err, address, family) => {
 
 ```JavaScript
 static NArray dns.resolve4(String name,
-    [object Object] options = {}) async;
+    (Boolean ttl) options = {}) async;
 ```
 
 Parameters:
@@ -229,7 +229,7 @@ console.log(dns.resolve4('example.com', {
 
 ```JavaScript
 static NArray dns.resolve6(String name,
-    [object Object] options = {}) async;
+    (Boolean ttl) options = {}) async;
 ```
 
 Parameters:
@@ -641,11 +641,11 @@ console.log(dns.getServers());
 **Replaces the DNS servers of the default resolver**
 
 ```JavaScript
-static dns.setServers(Array servers);
+static dns.setServers(String servers[]);
 ```
 
 Parameters:
-* servers: Array, the DNS server list
+* servers[]: String, the DNS server list
 
 Accepts an array of server strings. Each item is an IPv4 or IPv6 literal,
 optionally followed by a port (`8.8.8.8:5353`); an IPv6 address with a
@@ -711,7 +711,7 @@ console.log(dns.getDefaultResultOrder()); // ipv4first
 ```
 
 ## Static Properties
-
+        
 ### ADDRCONFIG
 **Integer, The getaddrinfo flag that restricts results to configured families**
 
@@ -745,7 +745,7 @@ Pass the value in the `hints` option of `lookup`. The platform may report
 the flag as zero when it does not support it.
 
 ## Constants
-
+        
 ### NODATA
 **No record of the requested type was found**
 

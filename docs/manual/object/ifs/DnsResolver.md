@@ -53,12 +53,12 @@ digraph {
 ```
 
 ## Constructors
-
+        
 ### DnsResolver
 **Creates a resolver with its own timeout, retries and channel**
 
 ```JavaScript
-new DnsResolver([object Object], [object Object], [object Object] options = {});
+new DnsResolver((Number timeout, Number tries, Number maxTimeout) options = {});
 ```
 
 Parameters:
@@ -82,7 +82,7 @@ console.log(resolver.getServers());
 ```
 
 ## Methods
-
+        
 ### resolve
 **Resolves a host name to the records of the requested type**
 
@@ -119,7 +119,7 @@ new dns.Resolver().resolve('example.com', 'A', (err, addresses) => {
 
 ```JavaScript
 NArray DnsResolver.resolve4(String name,
-    [object Object] options = {}) async;
+    (Boolean ttl) options = {}) async;
 ```
 
 Parameters:
@@ -147,7 +147,7 @@ console.log(new dns.Resolver().resolve4('example.com'));
 
 ```JavaScript
 NArray DnsResolver.resolve6(String name,
-    [object Object] options = {}) async;
+    (Boolean ttl) options = {}) async;
 ```
 
 Parameters:
@@ -185,10 +185,6 @@ Returns:
 
 Sends an ANY query and returns the mixed record array with a `type` field
 on each item.
-
-Groups are returned in Node's order: CNAME or A, AAAA, MX, NS, TXT, SRV,
-PTR, NAPTR, SOA, TLSA, CAA. When the answer contains a CNAME the A group
-is omitted, because the address belongs to the CNAME target.
 
 Example — the ANY result:
 
@@ -365,7 +361,7 @@ Returns:
 * Variant, the SOA record [object](object.md)
 
 Returns one [object](object.md) with `nsname`, `hostmaster`, `serial`, `refresh`,
-`retry`, `expire` and `minttl` fields. The counter fields are Numbers.
+`retry`, `expire` and `minttl` fields.
 
 Example — the start of authority:
 
@@ -552,18 +548,18 @@ console.log(new dns.Resolver().getServers());
 **Replaces the DNS servers of this resolver**
 
 ```JavaScript
-DnsResolver.setServers(Array servers);
+DnsResolver.setServers(String servers[]);
 ```
 
 Parameters:
-* servers: Array, the DNS server list
+* servers[]: String, the DNS server list
 
 Accepts the same server strings as the [module](../../module/ifs/module.md)-level `dns.setServers`:
 `8.8.8.8`, `8.8.8.8:5353`, `[2001:4860:4860::8888]` and
 `[2001:4860:4860::8888]:5353`. Invalid input throws a TypeError and leaves
 the previous list untouched. Changing the list while a query is still
-pending throws `ERR_DNS_SET_SERVERS_FAILED` ("There are pending queries."),
-again leaving the previous list in place.
+pending throws `ERR_DNS_SET_SERVERS_FAILED` ("There are pending
+queries."), again leaving the previous list in place.
 
 Example — set a custom server:
 

@@ -1,17 +1,16 @@
 # Module perf_hooks
-Node.js compatibility entry point that exposes the [performance](performance.md) measurement API
+Compatibility entry point that exposes the [performance](performance.md) measurement API
 
 `require('perf_hooks')` returns a [module](module.md) with exactly two members, `performance` and
 `PerformanceObserver`; both are the same objects as the globals `performance` and
-`PerformanceObserver`, so the [module](module.md) exists only so that code written for Node.js can keep its
-`require('perf_hooks')` destructuring.
+`PerformanceObserver`, so the [module](module.md) exists so that `require('perf_hooks')` destructuring keeps working.
 
 Concepts:
 
 - **What is shared**: the [module](module.md) [object](../../object/ifs/object.md) itself is stateless; marks, measures and observers live on
   the isolate, so every reference to `performance` ([module](module.md), [global](global.md), sandbox) sees the same
   timeline.
-- **Not provided**: Node.js also exports `Performance`, `PerformanceEntry`, `PerformanceMark`,
+- **Not provided**: `Performance`, `PerformanceEntry`, `PerformanceMark`,
   `PerformanceMeasure`, `PerformanceObserverEntryList`, `PerformanceResourceTiming`,
   `monitorEventLoopDelay`, `eventLoopUtilization`, `timerify`, `createHistogram` and `constants`;
   fibjs exposes none of them. The entry classes exist internally but are not reachable by name,
@@ -36,7 +35,7 @@ console.log(perf_hooks.PerformanceObserver === global.PerformanceObserver); // t
 console.log(Object.keys(perf_hooks).sort().join(', ')); // PerformanceObserver, performance
 ```
 
-Example 2 — a minimal Node.js style measurement:
+Example 2 — a minimal measurement:
 
 ```JavaScript
 const {

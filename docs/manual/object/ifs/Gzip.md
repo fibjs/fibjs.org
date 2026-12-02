@@ -1,5 +1,5 @@
 # Object Gzip
-Gzip is the Node.js compatible codec that compresses data to the gzip container
+Gzip is the codec that compresses data to the gzip container
 
 `new [zlib.Gzip](../../module/ifs/zlib.md#Gzip)(opts)` builds a synchronous codec; feed chunks with `_processChunk` and
 the [zlib](../../module/ifs/zlib.md) flush flags. The gzip container is what `zlib.gzip` writes and `zlib.gunzip`
@@ -67,18 +67,19 @@ digraph {
 **Creates a gzip codec**
 
 ```JavaScript
-new Gzip(Object opts = {});
+new Gzip((Integer level, Integer windowBits, Integer memLevel, Integer strategy) opts = {});
 ```
 
 Parameters:
-* opts: Object, compression options
+* opts: (Integer level, Integer windowBits, Integer memLevel, Integer strategy), compression options
 
 `opts` may be omitted or empty. The recognized options are `level` (default
-Z_DEFAULT_COMPRESSION, not clamped, so an out-of-range value makes the codec
-unusable), `windowBits` (default 31; 15 writes the [zlib](../../module/ifs/zlib.md) format and -15 raw deflate),
-`memLevel` (1 to 9, default 8) and `strategy` (default Z_DEFAULT_STRATEGY 0). Other
-keys are ignored. Creation never throws for a bad option: the codec is left closed
-and the first `_processChunk` throws ERR_ZLIB_BINDING_CLOSED.
+Z_DEFAULT_COMPRESSION; a value outside -1..9 is rejected with a RangeError whose
+code is `ERR_OUT_OF_RANGE`), `windowBits` (default 31; 15 writes the [zlib](../../module/ifs/zlib.md) format and
+-15 raw deflate), `memLevel` (1 to 9, default 8) and `strategy` (default
+Z_DEFAULT_STRATEGY 0). Other keys are ignored. An option of the wrong type throws
+ERR_INVALID_ARG_TYPE; otherwise creation never fails and the first `_processChunk`
+throws ERR_ZLIB_BINDING_CLOSED only after `close`.
 
 ## Static Methods
         
@@ -236,7 +237,7 @@ informational: fibjs never warns when the number of listeners exceeds it.
 Value Gzip._handle;
 ```
 
-In Node.js `_handle` exposes the native [zlib](../../module/ifs/zlib.md) binding. fibjs returns a plain [object](object.md)
+`_handle` returns a plain [object](object.md)
 that only carries a no-op `close()` method, and the property can be read or
 overwritten without affecting the codec; it exists so packages that probe
 `_handle.close` keep working.
@@ -265,8 +266,7 @@ far and keeps the stream decodable; Z_FINISH ends the message, writes the traile
 resets the codec, which can then [process](../../module/ifs/process.md) a new message. Both arguments are required.
 Corrupt input, or an out-of-range flush flag on a deflating codec, throws an Error
 with `code` `Z_DATA_ERROR` or `Z_STREAM_ERROR`; after `close` the error is
-ERR_ZLIB_BINDING_CLOSED. The Node.js codec streams also accept a callback, which
-fibjs does not.
+ERR_ZLIB_BINDING_CLOSED. No callback form is provided.
 
 Example — two writes and a finish through a Gzip codec:
 
@@ -292,8 +292,8 @@ Gzip.close();
 
 `close` is idempotent. Afterwards `_processChunk` and `params` throw
 ERR_ZLIB_BINDING_CLOSED ("[zlib](../../module/ifs/zlib.md) binding closed") and `reset` does nothing. A codec
-that was left closed by an invalid constructor option can still be closed. Node.js
-accepts a callback here and emits a 'close' event; fibjs does neither.
+that was left closed by an invalid constructor option can still be closed. No callback
+is accepted and no 'close' event is emitted.
 
 Example — the codec rejects work after close:
 
@@ -306,7 +306,7 @@ gzip.close();
 try {
     gzip._processChunk('hello', C.Z_FINISH);
 } catch (e) {
-    console.log(e.code, e.number); // ERR_ZLIB_BINDING_CLOSED 20024
+    console.log(e.code, e.number); // ERR_ZLIB_BINDING_CLOSED ERR_INVALID_STATE
 }
 ```
 
@@ -357,8 +357,7 @@ and a closed codec throws ERR_ZLIB_BINDING_CLOSED. `level` and `strategy` are pa
 to [zlib](../../module/ifs/zlib.md)'s deflateParams, which can only apply them between blocks and does not
 recover output that was pending, so call `params` before feeding data or between
 messages. The return value of the underlying call is ignored: an invalid level or
-strategy is silently discarded. Node.js has the same method on its [zlib](../../module/ifs/zlib.md) streams, but
-takes a callback.
+strategy is silently discarded.
 
 Example — switching a Gzip codec to level 1 changes the next message:
 
@@ -401,11 +400,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object Gzip.on(Object map);
+Object Gzip.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -445,22 +444,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object Gzip.addListener(Object map);
+Object Gzip.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -545,11 +544,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object Gzip.prependListener(Object map);
+Object Gzip.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -582,11 +581,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object Gzip.once(Object map);
+Object Gzip.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -617,11 +616,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object Gzip.prependOnceListener(Object map);
+Object Gzip.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -683,11 +682,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object Gzip.off(Object map);
+Object Gzip.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -712,7 +711,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -727,22 +726,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object Gzip.removeListener(Object map);
+Object Gzip.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -796,8 +795,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -819,32 +817,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-Gzip.setMaxListeners(Integer n);
+EventEmitter Gzip.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer Gzip.getMaxListeners();
+Integer Gzip.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -956,7 +979,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit

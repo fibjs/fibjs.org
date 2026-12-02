@@ -14,9 +14,10 @@ Main capabilities:
 Concepts:
 
 - **Zip as a virtual file system**: `fs.setZipFS(fname, data)` parses the archive once and keeps
-  its entries in memory under the normalized [path](path.md) fname; reads of `fname + '$/' + entry` are
-  then served from that cache and do not touch a real file, so fname does not have to exist on
-  disk. The mapping is not visible to directory APIs such as `fs.readdir` or `fs.exists`.
+  it under the normalized [path](path.md) fname; an entry is decompressed the first time it is read and
+  then served from that cache, and reads of `fname + '$/' + entry` do not touch a real file,
+  so fname does not have to exist on disk. The mapping is not visible to directory APIs such
+  as `fs.readdir` or `fs.exists`.
 - **The `$` suffix**: `$` must be immediately followed by `/`. `/archive.zip$/dir/file.txt`
   resolves to the member `dir/file.txt` of the archive mounted at `/archive.zip`; a [path](path.md)
   without the slash after `$` or the bare `/archive.zip$/` (empty member) falls back to the
@@ -26,8 +27,10 @@ Concepts:
 - **Lifecycle of mounted archives**: a mapping stays valid until `clearZipFS(fname)` removes one
   mapping or `clearZipFS()` removes all of them. The data is pinned at mount time, so rewriting
   the source file does not change what the mapping serves. A `$` [path](path.md) that was never mounted is
-  resolved lazily from the real archive file, whose entries are re-checked at most once every
-  3 seconds through its mtime.
+  resolved lazily from the real archive file: cached entries are re-checked at most once every
+  3 seconds through its mtime, while a member that is not in the cache validates the archive
+  before it is reported missing, so entries written since the index was built are visible
+  immediately.
 - **Memory and file archives**: `open` accepts a file [path](path.md), the archive bytes as a [Buffer](../../object/ifs/Buffer.md) or any
   [SeekableStream](../../object/ifs/SeekableStream.md) (for example from `fs.openFile`); a [Buffer](../../object/ifs/Buffer.md) source is read-only — writes to it
   fail, so writes ("w"/"a") need a [path](path.md) or a writable stream. Writes are completed by close,
@@ -120,7 +123,9 @@ Notes:
 - An archive appended after other data is recognized as well, which is how a packed executable
   can serve its embedded archive at `[process.execPath](process.md#execPath) + '$/...'`.
 - The returned [ZipFile](../../object/ifs/ZipFile.md) is only valid until `close()`; operations on a closed or wrongly opened
-  [object](../../object/ifs/object.md) throw `[ZipFile](../../object/ifs/ZipFile.md): file is closed.` (see the [ZipFile](../../object/ifs/ZipFile.md) interface for the entry API).
+  [object](../../object/ifs/object.md) throw `[ZipFile](../../object/ifs/ZipFile.md): file is closed.` with code `ERR_FIBJS_ZIP_CLOSED`
+  (see the [ZipFile](../../object/ifs/ZipFile.md) interface for the entry API). The `number` is 20009, the grouping that
+  every closed-handle error shares, so branch on `err.code`.
 
 ## Static Methods
         

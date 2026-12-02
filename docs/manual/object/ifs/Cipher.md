@@ -18,7 +18,7 @@ Concepts:
   so it cannot be chained; `setAAD`, `setAuthTag` and `setAutoPadding` return the
   Cipher and can be chained. `final` produces the last block. The [object](object.md) does not
   track its state strictly: after `final` the behavior is unspecified, so drop the
-  instance instead of reusing it, as Node.js does.
+  instance instead of reusing it.
 - **Padding**: block modes require the plaintext to be a multiple of the block
   size. fibjs pads the last block automatically (PKCS#7) and removes the padding
   when decrypting; call `setAutoPadding(false)` when the data is already aligned or
@@ -138,8 +138,7 @@ before final(). The buffer form takes the bytes as they are; a string is decoded
 with [encoding](../../module/ifs/encoding.md) (default "utf8"). The tag length must match the authTagLength
 option given to [crypto.createDecipheriv](../../module/ifs/crypto.md#createDecipheriv) (16 by default for GCM and
 chacha20-poly1305). Calling it on an encrypting Cipher, twice, or with a wrong
-length throws "Invalid setAuthTag"/"Invalid authTagLength"; Node.js enforces the
-same rules with its own error codes.
+length throws "Invalid setAuthTag"/"Invalid authTagLength".
 
 Example: the tag and AAD together authenticate the ciphertext:
 
@@ -184,12 +183,12 @@ the decrypting side is not detected, so treat the tag as mandatory.
 
 ```JavaScript
 Cipher Cipher.setAAD(Buffer | String buffer,
-    Object options = {});
+    (String encoding, Integer plaintextLength) options = {});
 ```
 
 Parameters:
 * buffer: [Buffer](Buffer.md) | String, the additional authenticated data
-* options: Object, the additional authenticated data options to use
+* options: (String [encoding](../../module/ifs/encoding.md), Integer plaintextLength), the additional authenticated data options to use
 
 Returns:
 * Cipher, returns the current Cipher [object](object.md)
@@ -200,7 +199,7 @@ authenticated (any change makes final() throw) but not encrypted. A string is
 decoded with options.encoding (default "utf8"); the buffer form takes the bytes
 as they are. In CCM mode setAAD() requires options.plaintextLength, the byte
 length of the plaintext, on both sides. Calling it on a non-AEAD Cipher or too
-late throws "Invalid setAAD" (Node.js reports ERR_CRYPTO_INVALID_STATE).
+late throws "Invalid setAAD".
 
 options supports the following options:
 
@@ -230,8 +229,7 @@ Enabled by default. Leave it on for block modes when the data is not aligned to
 the block size; call setAutoPadding(false) when the protocol defines its own
 padding and pass whole blocks. With padding disabled, final() throws when the
 accumulated length is not a multiple of the block size. It must be called before
-final() and works on both encrypting and decrypting Ciphers; Node.js provides
-the same switch.
+final() and works on both encrypting and decrypting Ciphers.
 
 Example: aligned data with padding disabled round-trips exactly:
 
@@ -278,7 +276,7 @@ a string output [encoding](../../module/ifs/encoding.md) is used, all later upda
 same [encoding](../../module/ifs/encoding.md), otherwise "Inconsistent [encoding](../../module/ifs/encoding.md)" is thrown. In CCM mode the
 message length is bounded by the mode (about 2^24-1 bytes); the bound depends on
 the IV length. Calling update() after final() is not supported and may throw an
-OpenSSL error; Node.js raises ERR_CRYPTO_INVALID_STATE instead.
+OpenSSL error.
 
 --------------------------
 ### final
@@ -301,8 +299,7 @@ verifies the tag supplied with setAuthTag and throws when it does not match (the
 message comes from OpenSSL). For CCM decryption the authentication result is
 reported here even when update() already returned the plaintext. outputEncoding
 must match any string [encoding](../../module/ifs/encoding.md) used by update() before; with "buffer" a [Buffer](Buffer.md)
-is returned. After final() the instance must not be reused; Node.js throws
-ERR_CRYPTO_INVALID_STATE on reuse.
+is returned. After final() the instance must not be reused.
 
 --------------------------
 ### toString

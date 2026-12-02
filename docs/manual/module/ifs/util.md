@@ -34,10 +34,22 @@ same wrapper, and the three wrappers recognize each other's results.
 regular expressions are compared by content and fibjs native objects through their
 own `equals`. NaN compares unequal, 0 and -0 compare equal and prototypes are not
 part of the comparison.
-- Node.js differences: `parseArgs` is a command-line tokenizer rather than Node's
-option parser; `sync`, `compile`, `buildInfo`, `getStringWidth`, `isEmpty`, `clone`,
-`deepFreeze` and the collection helpers are fibjs extensions; `deprecate` is a
-no-op and `promisify.custom` is not supported.
+- Surface notes: `parseArgs` is a command-line tokenizer; `sync`, `compile`,
+`buildInfo`, `getStringWidth`, `isEmpty`, `clone`, `deepFreeze` and the collection
+helpers are [module](module.md) extensions; `deprecate` is a no-op and `promisify.custom` is not
+supported.
+- System error codes: `getSystemErrorName`, `getSystemErrorMessage` and
+`getSystemErrorMap` translate the negative errno values that fibjs reports in
+`err.errno` (and that libuv defines) into the name and text Node.js uses, for
+example -2 to `'ENOENT'` and `'no such file or directory'`. The map covers every
+entry of the bundled libuv errno table plus the three POSIX codes that list omits
+(85 entries in this build, including the `EAI_*` resolver codes such as -3008
+`EAI_NONAME`), which is a superset of the errno names exported by
+`os.constants`. Only negative integers are accepted;
+zero and positive values are rejected with a RangeError carrying
+`code: 'ERR_OUT_OF_RANGE'`, and the names/messages come from the same table that
+`err.code` is built from, so a round trip through the map always agrees with the
+error an operation reported.
 
 Import:
 
@@ -89,7 +101,18 @@ const nested = {
 console.log(util.inspect(nested, {
     colors: false
 }));
-console.log(util.inspect(nested, {
+// depth: null removes the nesting limit, so a deeper object is printed in full
+console.log(util.inspect({
+    a: {
+        b: {
+            c: {
+                d: {
+                    e: 1
+                }
+            }
+        }
+    }
+}, {
     colors: false,
     depth: null
 }));
@@ -119,7 +142,8 @@ console.log(util.format('%o', {
 Notes:
 - The [module](module.md) examples above cover the type checks, inheritance, inspection and
 formatting paths; the async wrappers have runnable examples on their members.
-- `parseArgs` tokenizes a command line string; it is not Node.js's option parser.
+- `parseArgs` tokenizes a command line string; it does not understand options,
+defaults or positionals.
 - `util.types` and `util.colors` are exposed through this [module](module.md) only, not as
 top-level `require('[types](types.md)')` / `require('[colors](colors.md)')`.
 
@@ -154,8 +178,8 @@ Same [object](../../object/ifs/object.md) as the [global](global.md) `TextEncode
 types util.types;
 ```
 
-The same functions are also available directly as `util.is*` members. Unlike
-Node.js, the [module](module.md) is not requirable by the name `types`; use `util.types`.
+The same functions are also available directly as `util.is*` members. The [module](module.md) is not
+requirable by the name `types`; use `util.types`.
 
 --------------------------
 ### colors
@@ -248,7 +272,7 @@ Sets `constructor.prototype` to an [object](../../object/ifs/object.md) created 
 `superConstructor.prototype` and stores the superclass in
 `constructor.super_`. Throws a TypeError (20004) when either argument is not
 an [object](../../object/ifs/object.md) or the superclass has no prototype. Prefer the `class`/`extends`
-syntax in new code; this helper matches the Node.js legacy API.
+syntax in new code.
 
 Example:
 
@@ -277,14 +301,14 @@ console.log(Cat.super_ === Animal); // true
 **Parses the raw text of a dotenv file into a null-prototype [object](../../object/ifs/object.md)**
 
 ```JavaScript
-static Object util.parseEnv(String content);
+static StringMap util.parseEnv(String content);
 ```
 
 Parameters:
 * content: String, raw content of the dotenv file
 
 Returns:
-* Object, returns the parsed key-value [object](../../object/ifs/object.md)
+* [StringMap](../../object/ifs/StringMap.md), returns the parsed key-value [object](../../object/ifs/object.md)
 
 Supports `KEY=value`, `export KEY=value`, empty values, single, double and
 backtick quoting, `\n` escapes inside double quotes and multi-line single
@@ -338,7 +362,7 @@ Strings are shown double quoted, buffers as `<[Buffer](../../object/ifs/Buffer.m
 `[Uint8Array]`, maps and sets with their markers, functions as
 `[Function name]` and errors as their stack plus own properties; repeated
 objects become `[Circular]`. Unknown options are ignored. Note that `colors`
-defaults to true here while Node.js defaults to false.
+defaults to true here.
 
 Example:
 
@@ -384,8 +408,7 @@ Returns:
 `format` is either a single name or an array of names; array entries are
 applied left to right, so the first name becomes the outermost wrapper. When
 the terminal does not support [colors](colors.md) (non-TTY with NO_COLOR, or no TTY at
-all) the text is returned unchanged. Unknown names are ignored, unlike
-Node.js which throws for them.
+all) the text is returned unchanged. Unknown names are ignored.
 
 Supported formats: bold, italic, underline, strikethrough, hidden,
 black, red, green, yellow, blue, magenta, cyan, white,
@@ -437,7 +460,7 @@ Returns:
 The returned [ConsoleObject](../../object/ifs/ConsoleObject.md) writes to stderr only when `NODE_DEBUG` contains
 the section name, prefixing each line with `SECTION pid:`. Matching is
 case-insensitive and `NODE_DEBUG` is a comma separated list; wildcards are
-not supported (Node.js accepts `foo*`). `enabled` reports the current state
+not supported. `enabled` reports the current state
 and follows later changes of the environment variable.
 
 --------------------------
@@ -496,7 +519,7 @@ for the first-call callback behavior.
 
 --------------------------
 ### deprecate
-**Returns the function unchanged; kept for Node.js API compatibility**
+**Returns the function unchanged; kept for API compatibility**
 
 ```JavaScript
 static Function(...args) => Value util.deprecate(Function(...args) => Value fn,
@@ -531,8 +554,7 @@ Returns:
 * Boolean, returns True if empty
 
 True for null, undefined, empty strings, empty arrays, objects without own
-property names, and primitive numbers or booleans. Node.js has no equivalent
-helper.
+property names, and primitive numbers or booleans.
 
 --------------------------
 ### isArray
@@ -961,8 +983,7 @@ Parameters:
 Returns:
 * Boolean, returns True if it is a [Buffer](../../object/ifs/Buffer.md) [object](../../object/ifs/object.md)
 
-True only for fibjs [Buffer](../../object/ifs/Buffer.md) values; Node.js has no [util.types](util.md#types).isBuffer and
-uses [Buffer.isBuffer](../../object/ifs/Buffer.md#isBuffer) instead.
+True only for [Buffer](../../object/ifs/Buffer.md) values.
 
 --------------------------
 ### isFloat16Array
@@ -1163,8 +1184,7 @@ Returns:
 Deep equality with component-wise loose comparison: dates and regular
 expressions are compared by content, fibjs native objects through their own
 equals, and other values with JavaScript `==` semantics (for example '1'
-equals 1). NaN never equals NaN. This is a fibjs extension; Node.js only
-provides isDeepStrictEqual.
+equals 1). NaN never equals NaN.
 
 --------------------------
 ### isDeepStrictEqual
@@ -1184,8 +1204,8 @@ Returns:
 
 Deep equality with component-wise strict comparison. Dates and regular
 expressions are compared by content, fibjs native objects through their own
-equals, and functions are equal only when identical. Unlike Node.js, NaN is
-not equal to NaN, 0 equals -0 and constructors are not part of the
+equals, and functions are equal only when identical. NaN is not equal to NaN, 0 equals
+-0 and constructors are not part of the
 comparison.
 
 Example:
@@ -1217,25 +1237,25 @@ Returns:
 Checks own properties only (Object.prototype.hasOwnProperty semantics),
 including non-enumerable ones; null and undefined return false while other
 non-objects throw TypeError 20004. A shadowed hasOwnProperty does not affect
-the check. Node.js has no [util.has](util.md#has).
+the check.
 
 --------------------------
 ### keys
 **Queries the array of all keys of the specified [object](../../object/ifs/object.md)**
 
 ```JavaScript
-static Array util.keys(Value v);
+static String util.keys(Value v);
 ```
 
 Parameters:
 * v: Value, the [object](../../object/ifs/object.md) to query
 
 Returns:
-* Array, returns the array of enumerable property names
+* String, returns the array of enumerable property names
 
 Returns the enumerable property names, own and inherited, with array indices
-converted to strings; non-objects return an empty array. Node.js has no
-[util.keys](util.md#keys) (Object.keys covers own properties only).
+converted to strings; non-objects return an empty array. Inherited property names
+are included, unlike `Object.keys`.
 
 --------------------------
 ### values
@@ -1271,8 +1291,7 @@ Returns:
 Shallow copy: the result is a new [object](../../object/ifs/object.md) or array whose top-level properties
 reference the same values, so nested objects are shared. Date, RegExp and
 wrapper objects are recreated, functions and arguments objects are returned
-as-is, and fibjs native objects ([Buffer](../../object/ifs/Buffer.md), Map, ...) are returned unchanged.
-Node.js has no [util.clone](util.md#clone); structuredClone is a [global](global.md) instead.
+as-is, and native objects ([Buffer](../../object/ifs/Buffer.md), Map, ...) are returned unchanged.
 
 Example:
 
@@ -1325,8 +1344,7 @@ Returns:
 Copies the enumerable properties (own and inherited) of each source into the
 first argument and returns it, with later sources winning. null and
 undefined sources are skipped, a null/undefined target is returned
-unchanged, and other non-objects throw TypeError 20004. `_extend` is the
-Node.js-compatible alias.
+unchanged, and other non-objects throw TypeError 20004.
 
 --------------------------
 ### _extend
@@ -1344,7 +1362,7 @@ Parameters:
 Returns:
 * Value, returns the extension result
 
-Alias of extend, matching the deprecated Node.js [util._extend](util.md#_extend).
+Alias of extend, kept for the deprecated underscore-prefixed spelling.
 
 --------------------------
 ### pick
@@ -1366,6 +1384,8 @@ Copies the listed properties from the [object](../../object/ifs/object.md); each
 array of keys (arrays are expanded one level). Inherited enumerable
 properties are included and missing keys are skipped. A null/undefined
 target yields an empty [object](../../object/ifs/object.md); other non-objects throw TypeError 20004.
+The result is a plain [object](../../object/ifs/object.md) so that symbol keys are preserved; it is not
+a string-keyed map.
 
 --------------------------
 ### omit
@@ -1386,7 +1406,8 @@ Returns:
 Copies every enumerable property except the listed ones; each argument is a
 key or an array of keys, and keys are converted to strings, so
 omit(['a', 'b'], 0) removes index 0. A null/undefined target yields an empty
-[object](../../object/ifs/object.md).
+[object](../../object/ifs/object.md). The result is a plain [object](../../object/ifs/object.md) so that symbol keys are preserved; it
+is not a string-keyed map.
 
 --------------------------
 ### first
@@ -1537,7 +1558,7 @@ Returns:
 
 Flattens nested arrays (and array-like objects) into a single-level array at
 any depth; shallow = true flattens one level only. Circular references
-throw error 20024 ("util: circular reference [object](../../object/ifs/object.md).") and non-objects throw
+throw ERR_INVALID_STATE ("util: circular reference [object](../../object/ifs/object.md).") and non-objects throw
 TypeError 20004.
 
 --------------------------
@@ -1652,17 +1673,16 @@ for a non-[object](../../object/ifs/object.md) list.
 **Splits a command line string into an argument array**
 
 ```JavaScript
-static NArray util.parseArgs(String command);
+static String util.parseArgs(String command);
 ```
 
 Parameters:
 * command: String, the command line string to parse
 
 Returns:
-* NArray, returns the parsed parameter list
+* String, returns the parsed parameter list
 
-Honours double quotes and backslash escapes, and splits on whitespace. This
-is a tokenizer, not Node.js's `parseArgs({ options })` parser: it does not
+Honours double quotes and backslash escapes, and splits on whitespace. It does not
 understand options, defaults or positionals.
 
 Example:
@@ -1697,7 +1717,7 @@ that can be saved as a .jsc file and loaded by run or require. Mode 0 wraps
 the code as a [module](module.md), mode 1 as a script and mode 2 as a worker; a leading
 shebang is neutralised. Syntax errors throw SyntaxError, and compiled code
 cannot be recovered as source, so programs relying on Function.toString
-break. Node.js has no [util.compile](util.md#compile); this is a fibjs extension.
+break.
 
 Example:
 
@@ -1776,7 +1796,7 @@ Returns:
 `func` must take an error-first callback as its last argument; the returned
 function resolves with the callback's second argument and rejects with its
 first. An invocation without a value resolves with undefined. Wrapped
-functions are cached and shared with sync and callbackify. Node.js's
+functions are cached and shared with sync and callbackify. The
 `promisify.custom` symbol is not supported.
 
 Example:
@@ -1810,8 +1830,7 @@ Returns:
 The returned function calls back with (null, value) when the promise
 resolves and (reason, null) when it rejects. A function that returns a
 non-promise value does not invoke the callback at all, and a rejection with
-a falsy reason is passed through as-is (Node.js wraps it in an Error with a
-`reason` field). Wrapped functions are cached and shared with sync and
+a falsy reason is passed through as-is. Wrapped functions are cached and shared with sync and
 promisify.
 
 Example:
@@ -1843,8 +1862,7 @@ The result carries `fibjs`, `node` (the embedded Node API version),
 `platform`, `arch`, the compiler key (`clang`, `gcc` or `msvc`), `date`,
 `modules` and a `vender` [object](../../object/ifs/object.md) with the versions of the bundled libraries
 (`v8`, `uv`, `openssl`, `sqlite`, `zlib`, ...). `builtins` lists the
-registered [module](module.md) names. This is a fibjs extension; Node.js exposes
-`process.versions` instead.
+registered [module](module.md) names.
 
 Example:
 
@@ -1925,6 +1943,103 @@ console.log(util.getStringWidth('\u001b[31mred\u001b[0m')); // 3
 ```
 
 --------------------------
+### getSystemErrorName
+**Gets the symbolic name of a system error number**
+
+```JavaScript
+static String util.getSystemErrorName(Integer err);
+```
+
+Parameters:
+* err: Integer, the negative error number
+
+Returns:
+* String, the error name, for example 'ENOENT'
+
+`err` is the negative errno value reported by fibjs in `err.errno` (the same
+numbering libuv uses), so `getSystemErrorName(-2)` returns `'ENOENT'`. Zero and
+positive values are not system errors and are rejected with a RangeError whose
+`code` is `'ERR_OUT_OF_RANGE'`. A value that is negative but outside the table
+yields the libuv placeholder text `'Unknown system error <n>'` rather than
+throwing.
+
+Example — name the error an operation reported:
+
+```JavaScript
+const util = require('util');
+const fs = require('fs');
+
+try {
+    fs.readFileSync('/definitely/missing');
+} catch (err) {
+    console.log(err.code, err.errno);
+    console.log(util.getSystemErrorName(err.errno)); // ENOENT
+}
+```
+
+--------------------------
+### getSystemErrorMessage
+**Gets the description text of a system error number**
+
+```JavaScript
+static String util.getSystemErrorMessage(Integer err);
+```
+
+Parameters:
+* err: Integer, the negative error number
+
+Returns:
+* String, the error description text
+
+Returns the human readable text for the same negative error numbers that
+`getSystemErrorName` accepts, for example `'no such file or directory'` for -2.
+The argument rules are identical: only negative integers are accepted, zero and
+positive values throw a RangeError with `code: 'ERR_OUT_OF_RANGE'`.
+
+The text comes from the bundled libuv table, so on POSIX it matches the C library
+wording; on Windows the libuv text is used instead of the OS `FormatMessage`
+wording, so a few messages differ from Node.js.
+
+Example — print the description of a code:
+
+```JavaScript
+const util = require('util');
+
+console.log(util.getSystemErrorMessage(-2)); // no such file or directory
+console.log(util.getSystemErrorMessage(-98)); // address already in use
+```
+
+--------------------------
+### getSystemErrorMap
+**Gets the full table mapping error numbers to names and descriptions**
+
+```JavaScript
+static Value util.getSystemErrorMap();
+```
+
+Returns:
+* Value, a Map from the negative error number to [name, message]
+
+Returns a Map keyed by the negative error number whose values are
+`[name, message]` pairs, mirroring the table behind `getSystemErrorName` and
+`getSystemErrorMessage`. The table holds every entry of the bundled libuv errno
+list plus the three POSIX codes it omits (85 entries in this build), which
+includes the `EAI_*` resolver codes such as -3008 `EAI_NONAME` that
+`[os.constants](os.md#constants).errno` does not export.
+
+A new Map is built on every call, so callers may keep or modify the result.
+
+Example — look up a pair and iterate the table:
+
+```JavaScript
+const util = require('util');
+
+const map = util.getSystemErrorMap();
+console.log(map.get(-2)); // [ 'ENOENT', 'no such file or directory' ]
+console.log(map.size); // 85
+```
+
+--------------------------
 ### stripVTControlCharacters
 **Removes ANSI escape sequences (VT control characters) from a string**
 
@@ -1940,7 +2055,7 @@ Returns:
 
 Removes CSI sequences ([colors](colors.md), cursor movement), OSC sequences terminated by
 BEL or ST, and two-byte ESC sequences; other characters are copied
-unchanged. Node.js exposes the same function.
+unchanged.
 
 Example:
 
@@ -1949,5 +2064,48 @@ var util = require('util');
 
 console.log(util.stripVTControlCharacters('\u001b[31mred\u001b[0m')); // red
 console.log(util.stripVTControlCharacters('\u001b]0;title\u0007body')); // body
+```
+
+--------------------------
+### aborted
+**Returns a promise that resolves once the signal aborts**
+
+```JavaScript
+static util.aborted(AbortSignal signal,
+    Object resource = {}) promise;
+```
+
+Parameters:
+* signal: [AbortSignal](../../object/ifs/AbortSignal.md), the [AbortSignal](../../object/ifs/AbortSignal.md) to observe
+* resource: Object, an optional [object](../../object/ifs/object.md) kept alive until the signal aborts
+
+The promise has no value: it settles when `signal` aborts, whatever the
+reason, and never rejects because of the abort itself. It is the async
+counterpart of listening for the `abort` event, for code that wants to
+`await` the cancellation of a signal it did not create.
+
+An already-aborted signal resolves on the next tick rather than
+synchronously, so handlers attached right after the call still run. A
+`signal` that is not an [AbortSignal](../../object/ifs/AbortSignal.md) rejects with a TypeError
+(ERR_INVALID_ARG_TYPE) instead of throwing: the check happens inside the
+promise, so `await [util.aborted](util.md#aborted)(x)` reports the error where the caller
+expects it.
+
+`resource` is an optional [object](../../object/ifs/object.md) Node keeps alive until the signal aborts,
+so a signal owned only by this call is not collected while it is being
+observed. fibjs holds the signal through the listener, so the argument is
+accepted and type-checked but has no further effect.
+
+Example — settle on cancellation instead of polling:
+
+```JavaScript
+var util = require('util');
+var controller = new AbortController();
+
+util.aborted(controller.signal).then(() => {
+    console.log(controller.signal.aborted); // true
+});
+
+setTimeout(() => controller.abort(), 10);
 ```
 

@@ -386,8 +386,7 @@ readonly Boolean WebSocketMessage.sent;
 ```
 
 The base [Message](Message.md) and WebSocketMessage always report false; [HttpMessage](HttpMessage.md) reports the real
-flag, which sendTo and send set when the message was written to a stream. Node.js has no
-equivalent property on IncomingMessage.
+flag, which sendTo and send set when the message was written to a stream.
 
 --------------------------
 ### value
@@ -447,7 +446,7 @@ readonly Boolean WebSocketMessage.bodyUsed;
 
 Set by the consuming readers (text, [json](../../module/ifs/json.md), pack, bytes, arrayBuffer, blob and, on an
 [HttpMessage](HttpMessage.md), formData). A buffered body can still be read again after the flag is set; a
-streaming body rejects a second consume with TypeError 20024 "body has already been
+streaming body rejects a second consume with TypeERR_INVALID_STATE "body has already been
 consumed". read and readAll do not set the flag.
 
 --------------------------
@@ -460,7 +459,7 @@ readonly Long WebSocketMessage.length;
 
 The size in bytes of the buffered body, 0 when the message has no body. It is also 0 for a
 streaming body (a response body received from a client), whose size is unknown until it is
-read; Node.js exposes the size through the Content-Length header instead of a property.
+read.
 
 --------------------------
 ### stream
@@ -535,8 +534,7 @@ Returns:
 * [Message](Message.md), returns the current message [object](object.md)
 
 The [encoding](../../module/ifs/encoding.md) is handed to the body stream, so the `data` event then delivers strings
-instead of Buffers; for the built-in memory-backed bodies `read` still returns a [Buffer](Buffer.md),
-unlike Node's IncomingMessage.setEncoding, which makes read() return strings. Passing null
+instead of Buffers; for the built-in memory-backed bodies `read` still returns a [Buffer](Buffer.md). Passing null
 or an unsupported [encoding](../../module/ifs/encoding.md) throws a TypeError.
 
 Example — the data event decodes after setEncoding:
@@ -566,19 +564,19 @@ console.log(chunks.length, typeof chunks[0], chunks[0]); // 1 string hello
 **Writes the given data; this method is an alias of the corresponding body method; a string data is encoded as utf8**
 
 ```JavaScript
-Integer WebSocketMessage.write(Buffer | String data) async;
+Boolean WebSocketMessage.write(String | Buffer data) async;
 ```
 
 Parameters:
-* data: [Buffer](Buffer.md) | String, the data to write
+* data: String | [Buffer](Buffer.md), the data to write
 
 Returns:
-* Integer, returns the number of bytes actually written
+* Boolean, false when the caller should wait for the 'drain' event before
 
 Appends to the buffered body, creating an empty one when needed; it does not replace the
 existing content and does not mark the message ended. The count returned for a buffered
 body is not filled reliably by the current implementation, so use length for the body
-size; Node's writable.write returns a boolean backpressure flag instead.
+size.
 
 Example — write appends and readAll rewinds:
 
@@ -600,14 +598,11 @@ console.log(msg.readAll().toString()); // hello world (readAll rewinds again)
 **Writes the given text data**
 
 ```JavaScript
-String WebSocketMessage.text(String data) async;
+WebSocketMessage.text(String data) async;
 ```
 
 Parameters:
 * data: String, the data to write
-
-Returns:
-* String, this method does not return data
 
 Replaces the body with the utf8 bytes of the string (write appends instead). The method
 returns no data; it is the writing counterpart of text() and follows the Fetch Body mixin
@@ -625,7 +620,7 @@ Returns:
 
 Decodes the body as utf8 and consumes it (a buffered body is rewound first); an empty or
 missing body returns an empty string. A second call on a streaming body throws TypeError
-20024.
+ERR_INVALID_STATE.
 
 --------------------------
 ### arrayBuffer
@@ -639,7 +634,7 @@ Returns:
 * ArrayBuffer, returns an ArrayBuffer [object](object.md) containing the data part of the message
 
 Consumes the body and returns its bytes as an ArrayBuffer; a missing or empty body returns
-a zero-length ArrayBuffer. A second call on a streaming body throws TypeError 20024.
+a zero-length ArrayBuffer. A second call on a streaming body throws TypeERR_INVALID_STATE.
 Matches the Fetch Body mixin (MDN Body.arrayBuffer()).
 
 --------------------------
@@ -672,21 +667,18 @@ Returns:
 * [Buffer](Buffer.md), returns a [Buffer](Buffer.md) containing the data part of the message, or an empty [Buffer](Buffer.md) if there is no data
 
 Consumes the body; a missing or empty body returns a zero-length [Buffer](Buffer.md). A second call on a
-streaming body throws TypeError 20024, while a buffered body can be read again.
+streaming body throws TypeERR_INVALID_STATE, while a buffered body can be read again.
 
 --------------------------
 ### json
 **Writes the given data with JSON [encoding](../../module/ifs/encoding.md)**
 
 ```JavaScript
-Variant WebSocketMessage.json(Value data) async;
+WebSocketMessage.json(Value data) async;
 ```
 
 Parameters:
 * data: Value, the data to write
-
-Returns:
-* Variant, this method does not return data
 
 Replaces the body with the JSON text produced by the [json](../../module/ifs/json.md) [module](../../module/ifs/module.md) (see [json.encode](../../module/ifs/json.md#encode)) and,
 on an [HttpMessage](HttpMessage.md), sets the Content-Type header to application/[json](../../module/ifs/json.md). Throws when the value
@@ -704,7 +696,7 @@ Returns:
 
 Consumes the body and parses it with the [json](../../module/ifs/json.md) [module](../../module/ifs/module.md); a missing body returns null and
 invalid JSON throws a SyntaxError. On an [HttpMessage](HttpMessage.md) the Content-Type header must contain
-"[json](../../module/ifs/json.md)", otherwise error 20024 is raised ("Content-Type is missing." or "Invalid content
+"[json](../../module/ifs/json.md)", otherwise ERR_INVALID_STATE is raised ("Content-Type is missing." or "Invalid content
 type.").
 
 --------------------------
@@ -712,14 +704,11 @@ type.").
 **Writes the given data with [msgpack](../../module/ifs/msgpack.md) [encoding](../../module/ifs/encoding.md)**
 
 ```JavaScript
-Variant WebSocketMessage.pack(Value data) async;
+WebSocketMessage.pack(Value data) async;
 ```
 
 Parameters:
 * data: Value, the data to write
-
-Returns:
-* Variant, this method does not return data
 
 Replaces the body with the [msgpack](../../module/ifs/msgpack.md) [encoding](../../module/ifs/encoding.md) produced by the [msgpack](../../module/ifs/msgpack.md) [module](../../module/ifs/module.md) and, on an
 [HttpMessage](HttpMessage.md), sets the Content-Type header to application/[msgpack](../../module/ifs/msgpack.md). Throws when the value
@@ -737,7 +726,7 @@ Returns:
 
 Consumes the body and decodes it with the [msgpack](../../module/ifs/msgpack.md) [module](../../module/ifs/module.md); a missing body returns null and
 invalid data throws. On an [HttpMessage](HttpMessage.md) the Content-Type header must be
-application/[msgpack](../../module/ifs/msgpack.md) (parameters such as charset are ignored), otherwise error 20024 is
+application/[msgpack](../../module/ifs/msgpack.md) (parameters such as charset are ignored), otherwise ERR_INVALID_STATE is
 raised.
 
 --------------------------
@@ -745,28 +734,29 @@ raised.
 **Marks the message as ended**
 
 ```JavaScript
-Integer WebSocketMessage.end() async;
+Message WebSocketMessage.end() async;
 ```
 
 Returns:
-* Integer, returns 0 on success
+* [Message](Message.md), returns the current message [object](object.md)
 
-Sets the end flag and returns 0; it writes nothing and does not stop handler chains, the
+Sets the end flag; it writes nothing and does not stop handler chains, the
 flag is a state marker for application code, readable with isEnded. An [HttpRequest](HttpRequest.md) reports
-the state of its response when one is attached.
+the state of its response when one is attached. Returns the message itself, so calls can
+be chained.
 
 --------------------------
 **Writes the given data and sets the end of current message processing**
 
 ```JavaScript
-Integer WebSocketMessage.end(Buffer data) async;
+Message WebSocketMessage.end(Buffer data) async;
 ```
 
 Parameters:
 * data: [Buffer](Buffer.md), the data to write
 
 Returns:
-* Integer, returns 0 on success
+* [Message](Message.md), returns the current message [object](object.md)
 
 Appends the buffer to the buffered body (like write) and marks the message as ended; no
 data is sent.
@@ -775,7 +765,7 @@ data is sent.
 **Writes the given data and sets the end of current message processing**
 
 ```JavaScript
-Integer WebSocketMessage.end(Buffer data,
+Message WebSocketMessage.end(Buffer data,
     String encoding) async;
 ```
 
@@ -784,7 +774,7 @@ Parameters:
 * encoding: String, the [encoding](../../module/ifs/encoding.md) to use; since data is a [Buffer](Buffer.md), this parameter is ignored
 
 Returns:
-* Integer, returns 0 on success
+* [Message](Message.md), returns the current message [object](object.md)
 
 Same as end(data) for a [Buffer](Buffer.md); the [encoding](../../module/ifs/encoding.md) parameter is ignored because the data is
 already binary and is kept for overload compatibility.
@@ -793,7 +783,7 @@ already binary and is kept for overload compatibility.
 **Writes the given string data and sets the end of current message processing**
 
 ```JavaScript
-Integer WebSocketMessage.end(String data,
+Message WebSocketMessage.end(String data,
     String encoding = "utf8") async;
 ```
 
@@ -802,7 +792,7 @@ Parameters:
 * encoding: String, the [encoding](../../module/ifs/encoding.md) of the string, default is "utf8"
 
 Returns:
-* Integer, returns 0 on success
+* [Message](Message.md), returns the current message [object](object.md)
 
 Encodes the string with the given [encoding](../../module/ifs/encoding.md) (utf8 by default), appends it to the buffered
 body and marks the message as ended; end('616263', '[hex](../../module/ifs/hex.md)') appends the bytes of 'abc'.
@@ -840,12 +830,12 @@ stream and socket state.
 
 ```JavaScript
 WebSocketMessage.sendTo(Stream stm,
-    Object options = {}) async;
+    (Boolean header_only, Boolean content_length) options = {}) async;
 ```
 
 Parameters:
 * stm: [Stream](Stream.md), the stream [object](object.md) that receives the formatted message
-* options: Object, the sending options
+* options: (Boolean header_only, Boolean content_length), the sending options
 
 The base [Message](Message.md) does not implement the wire format and throws 20009; [HttpRequest](HttpRequest.md),
 [HttpResponse](HttpResponse.md) and WebSocketMessage override it. For an [HttpResponse](HttpResponse.md) the options may contain
@@ -882,16 +872,16 @@ console.log(parsed.address, parsed.firstHeader('X-Trace')); // /ping demo
 
 ```JavaScript
 WebSocketMessage.readFrom(Stream stm,
-    Object options = {}) async;
+    (Boolean header_only) options = {}) async;
 ```
 
 Parameters:
 * stm: [Stream](Stream.md), the stream [object](object.md) from which the formatted message is read
-* options: Object, the reading options
+* options: (Boolean header_only), the reading options
 
 The base [Message](Message.md) does not implement the wire format and throws 20009; [HttpRequest](HttpRequest.md),
 [HttpResponse](HttpResponse.md) and WebSocketMessage override it. The HTTP implementations require a
-[BufferedStream](BufferedStream.md) (error 20024 otherwise); the [HttpResponse](HttpResponse.md) options may contain header_only
+[BufferedStream](BufferedStream.md) (ERR_INVALID_STATE otherwise); the [HttpResponse](HttpResponse.md) options may contain header_only
 (parse the status line and the headers without the body, default false).
 
 --------------------------
@@ -949,7 +939,7 @@ Message WebSocketMessage.pause();
 Returns:
 * [Message](Message.md), returns the message [object](object.md)
 
-Kept for Node.js compatibility; like [Stream.pause](Stream.md#pause) it currently has no effect. The method
+Like [Stream.pause](Stream.md#pause) it currently has no effect. The method
 still returns the message so chainable code keeps working.
 
 --------------------------
@@ -962,7 +952,7 @@ Value WebSocketMessage.pipe(Value destination,
 ```
 
 Parameters:
-* destination: Value, the destination stream [object](object.md)
+* destination: Value, the destination stream [object](object.md): a native [Stream](Stream.md) or a node:stream compatible [object](object.md)
 * options: Object, pipe options, optional
 
 Returns:
@@ -971,8 +961,7 @@ Returns:
 Data is forwarded through the `data` events of the body, so a streaming body flows
 automatically while a buffered body is copied from its current position (rewind it first
 when it was just written). The options are handed to the underlying pipe helper; end:
-false leaves the destination open when the body ends. Returns the destination, like Node's
-readable.pipe.
+false leaves the destination open when the body ends. Returns the destination.
 
 Example — copy a buffered body into another stream:
 
@@ -1007,7 +996,7 @@ WebSocketMessage.unpipe(Stream destination = NULL);
 Parameters:
 * destination: [Stream](Stream.md), a specific writable destination to unpipe
 
-Kept for Node.js compatibility; like [Stream.unpipe](Stream.md#unpipe) it currently has no effect on the pipes
+Like [Stream.unpipe](Stream.md#unpipe) it currently has no effect on the pipes
 already established.
 
 --------------------------
@@ -1035,11 +1024,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object WebSocketMessage.on(Object map);
+Object WebSocketMessage.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1079,22 +1068,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object WebSocketMessage.addListener(Object map);
+Object WebSocketMessage.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -1179,11 +1168,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object WebSocketMessage.prependListener(Object map);
+Object WebSocketMessage.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1216,11 +1205,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object WebSocketMessage.once(Object map);
+Object WebSocketMessage.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1251,11 +1240,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object WebSocketMessage.prependOnceListener(Object map);
+Object WebSocketMessage.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1317,11 +1306,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object WebSocketMessage.off(Object map);
+Object WebSocketMessage.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1346,7 +1335,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -1361,22 +1350,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object WebSocketMessage.removeListener(Object map);
+Object WebSocketMessage.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -1430,8 +1419,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -1453,32 +1441,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-WebSocketMessage.setMaxListeners(Integer n);
+EventEmitter WebSocketMessage.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer WebSocketMessage.getMaxListeners();
+Integer WebSocketMessage.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -1590,7 +1603,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit

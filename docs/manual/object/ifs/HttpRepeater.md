@@ -102,7 +102,7 @@ try {
 try {
     new http.Repeater('http://127.0.0.1:8080/?q=1');
 } catch (e) {
-    console.log(e.number); // 20024
+    console.log(e.number); // ERR_INVALID_STATE
 }
 ```
 
@@ -292,32 +292,28 @@ Parameters:
 * v: [object](object.md), the message or [object](object.md) to [process](../../module/ifs/process.md)
 
 Returns:
-* [Handler](Handler.md), returns the next handler
+* [Handler](Handler.md), returns the next handler, or null when this stage completes
 
-The call is a single stage of the pipeline: the handler processes v and
-the returned value is the next handler to run, or null when the message
-processing is finished. For a JavaScript handler this is the value the
-function returned (converted to a handler); for a routing it is the
-handler of the matched rule; for a chain it is the handler that should run
-next. The method is asynchronous and blocks the current fiber until the
-stage completes; [mq.invoke](../../module/ifs/mq.md#invoke) is the loop that keeps invoking the returned
-handler until null.
+The call is a single stage of the pipeline. A native handler may return
+the next handler to run; a JavaScript handler processes v, its return value
+is ignored, and this method returns null (callback-style wrappers return an
+internal wait handler). For a routing the result is the handler of the
+matched rule; for a chain it is the handler that should run next. The method
+is asynchronous and blocks the current fiber until the stage completes;
+[mq.invoke](../../module/ifs/mq.md#invoke) is the loop that keeps invoking a native handler chain until null.
 
-Example — run one stage and continue with the returned handler:
+Example — run a function handler:
 
 ```JavaScript
 const mq = require('mq');
 
 const step = new mq.Handler((v) => {
     console.log('stage: ' + v.value);
-    return new mq.Handler((v) => console.log('returned handler ran'));
 });
 
 const msg = new mq.Message();
 msg.value = 'x';
-const next = step.invoke(msg);
-console.log(next instanceof mq.Handler); // true
-next.invoke(msg);
+console.log(step.invoke(msg)); // null
 ```
 
 --------------------------

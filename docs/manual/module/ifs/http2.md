@@ -43,11 +43,11 @@ Concepts:
   fiber until they finish; `request` creates the stream and sends the request headers
   immediately. The event style is the `session`/`stream`/`headers`/`trailers` events;
   `ping` and `close` are async and can also be awaited.
-- **Node.js differences**: the secure form is the default (there is no
+- **Limits**: the secure form is the default (there is no
   `createSecureServer` and no h2c server); there is no server push API and no
   `session.close`/`goaway`/`error` event (the declared `goaway`/`error` events are not
-  dispatched, watch `closed` instead); `ping()` returns 0 instead of reporting the
-  round-trip time; the handler passed to a server constructor is accepted but not
+  dispatched, watch `closed` instead); `ping()` returns 0 because the round-trip time is not
+  measured; the handler passed to a server constructor is accepted but not
   invoked, because requests arrive through the `session`/`stream` events; and a request
   body cannot be sent through the raw stream API (closing a client stream closes the
   whole stream), so use [HttpClient](../../object/ifs/HttpClient.md) for requests with a body.
@@ -72,32 +72,43 @@ const caKey = crypto.generateKeyPair('rsa', {
 const srvKey = crypto.generateKeyPair('rsa', {
     modulusLength: 2048
 });
-const ca = crypto.createCertificateRequest({
-    key: caKey.privateKey,
+const ca = crypto.generateX509Certificate({
     subject: {
         CN: 'fibjs.org'
-    }
-}).issue({
-    key: caKey.privateKey,
-    ca: true,
-    issuer: {
-        CN: 'fibjs.org'
-    }
+    },
+    publicKey: caKey.privateKey,
+    serialNumber: 1,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
+    },
+    extensions: [{
+        type: 'basicConstraints',
+        critical: true,
+        ca: true
+    }]
 });
-const crt = crypto.createCertificateRequest({
-    key: srvKey.privateKey,
-    subject: {
-        CN: 'localhost'
-    }
-}).issue({
-    key: caKey.privateKey,
-    issuer: {
-        CN: 'fibjs.org'
+const crt = crypto.generateX509Certificate({
+    csr: crypto.createCertificateRequest({
+        key: srvKey.privateKey,
+        subject: {
+            CN: 'localhost'
+        }
+    }),
+    issuer: ca,
+    serialNumber: 2,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
     }
 });
 const ctx = tls.createSecureContext({
     key: srvKey.privateKey.export(),
-    cert: crt.pem,
+    cert: crt,
     requestCert: false,
     alpnProtocols: ['h2']
 }, true);
@@ -144,32 +155,43 @@ const caKey = crypto.generateKeyPair('rsa', {
 const srvKey = crypto.generateKeyPair('rsa', {
     modulusLength: 2048
 });
-const ca = crypto.createCertificateRequest({
-    key: caKey.privateKey,
+const ca = crypto.generateX509Certificate({
     subject: {
         CN: 'fibjs.org'
-    }
-}).issue({
-    key: caKey.privateKey,
-    ca: true,
-    issuer: {
-        CN: 'fibjs.org'
-    }
+    },
+    publicKey: caKey.privateKey,
+    serialNumber: 3,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
+    },
+    extensions: [{
+        type: 'basicConstraints',
+        critical: true,
+        ca: true
+    }]
 });
-const crt = crypto.createCertificateRequest({
-    key: srvKey.privateKey,
-    subject: {
-        CN: 'localhost'
-    }
-}).issue({
-    key: caKey.privateKey,
-    issuer: {
-        CN: 'fibjs.org'
+const crt = crypto.generateX509Certificate({
+    csr: crypto.createCertificateRequest({
+        key: srvKey.privateKey,
+        subject: {
+            CN: 'localhost'
+        }
+    }),
+    issuer: ca,
+    serialNumber: 4,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
     }
 });
 const ctx = tls.createSecureContext({
     key: srvKey.privateKey.export(),
-    cert: crt.pem,
+    cert: crt,
     requestCert: false,
     alpnProtocols: ['h2']
 }, true);
@@ -218,32 +240,43 @@ const caKey = crypto.generateKeyPair('rsa', {
 const srvKey = crypto.generateKeyPair('rsa', {
     modulusLength: 2048
 });
-const ca = crypto.createCertificateRequest({
-    key: caKey.privateKey,
+const ca = crypto.generateX509Certificate({
     subject: {
         CN: 'fibjs.org'
-    }
-}).issue({
-    key: caKey.privateKey,
-    ca: true,
-    issuer: {
-        CN: 'fibjs.org'
-    }
+    },
+    publicKey: caKey.privateKey,
+    serialNumber: 5,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
+    },
+    extensions: [{
+        type: 'basicConstraints',
+        critical: true,
+        ca: true
+    }]
 });
-const crt = crypto.createCertificateRequest({
-    key: srvKey.privateKey,
-    subject: {
-        CN: 'localhost'
-    }
-}).issue({
-    key: caKey.privateKey,
-    issuer: {
-        CN: 'fibjs.org'
+const crt = crypto.generateX509Certificate({
+    csr: crypto.createCertificateRequest({
+        key: srvKey.privateKey,
+        subject: {
+            CN: 'localhost'
+        }
+    }),
+    issuer: ca,
+    serialNumber: 6,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
     }
 });
 const ctx = tls.createSecureContext({
     key: srvKey.privateKey.export(),
-    cert: crt.pem,
+    cert: crt,
     requestCert: false,
     alpnProtocols: ['h2']
 }, true);
@@ -343,12 +376,12 @@ flags, all documented in [http2_constants](http2_constants.md).
 
 ```JavaScript
 static Http2Server http2.createServer(Object | SecureContext options,
-    Function(HttpRequest req, HttpResponse res) => Value hdlr);
+    Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
 * options: Object | [SecureContext](../../object/ifs/SecureContext.md), the TLS options or the [SecureContext](../../object/ifs/SecureContext.md) [object](../../object/ifs/object.md)
-* hdlr: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | Function([HttpRequest](../../object/ifs/HttpRequest.md) req, [HttpResponse](../../object/ifs/HttpResponse.md) res) => Value | Object | String, the request handler, accepted for compatibility
+* hdlr: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](../../object/ifs/HttpRequest.md) req, [HttpResponse](../../object/ifs/HttpResponse.md) res) => void, the request handler, accepted for compatibility
 
 Returns:
 * [Http2Server](../../object/ifs/Http2Server.md), returns an [Http2Server](../../object/ifs/Http2Server.md) [object](../../object/ifs/object.md); call listen() to bind and serve
@@ -377,32 +410,43 @@ const caKey = crypto.generateKeyPair('rsa', {
 const srvKey = crypto.generateKeyPair('rsa', {
     modulusLength: 2048
 });
-const ca = crypto.createCertificateRequest({
-    key: caKey.privateKey,
+const ca = crypto.generateX509Certificate({
     subject: {
         CN: 'fibjs.org'
-    }
-}).issue({
-    key: caKey.privateKey,
-    ca: true,
-    issuer: {
-        CN: 'fibjs.org'
-    }
+    },
+    publicKey: caKey.privateKey,
+    serialNumber: 7,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
+    },
+    extensions: [{
+        type: 'basicConstraints',
+        critical: true,
+        ca: true
+    }]
 });
-const crt = crypto.createCertificateRequest({
-    key: srvKey.privateKey,
-    subject: {
-        CN: 'localhost'
-    }
-}).issue({
-    key: caKey.privateKey,
-    issuer: {
-        CN: 'fibjs.org'
+const crt = crypto.generateX509Certificate({
+    csr: crypto.createCertificateRequest({
+        key: srvKey.privateKey,
+        subject: {
+            CN: 'localhost'
+        }
+    }),
+    issuer: ca,
+    serialNumber: 8,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
     }
 });
 const options = {
     key: srvKey.privateKey.export(),
-    cert: crt.pem,
+    cert: crt,
     requestCert: false,
     alpnProtocols: ['h2']
 };
@@ -473,32 +517,43 @@ const caKey = crypto.generateKeyPair('rsa', {
 const srvKey = crypto.generateKeyPair('rsa', {
     modulusLength: 2048
 });
-const ca = crypto.createCertificateRequest({
-    key: caKey.privateKey,
+const ca = crypto.generateX509Certificate({
     subject: {
         CN: 'fibjs.org'
-    }
-}).issue({
-    key: caKey.privateKey,
-    ca: true,
-    issuer: {
-        CN: 'fibjs.org'
-    }
+    },
+    publicKey: caKey.privateKey,
+    serialNumber: 9,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
+    },
+    extensions: [{
+        type: 'basicConstraints',
+        critical: true,
+        ca: true
+    }]
 });
-const crt = crypto.createCertificateRequest({
-    key: srvKey.privateKey,
-    subject: {
-        CN: 'localhost'
-    }
-}).issue({
-    key: caKey.privateKey,
-    issuer: {
-        CN: 'fibjs.org'
+const crt = crypto.generateX509Certificate({
+    csr: crypto.createCertificateRequest({
+        key: srvKey.privateKey,
+        subject: {
+            CN: 'localhost'
+        }
+    }),
+    issuer: ca,
+    serialNumber: 10,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
     }
 });
 const ctx = tls.createSecureContext({
     key: srvKey.privateKey.export(),
-    cert: crt.pem,
+    cert: crt,
     requestCert: false,
     alpnProtocols: ['h2']
 }, true);

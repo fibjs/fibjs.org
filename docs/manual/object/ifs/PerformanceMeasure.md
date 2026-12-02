@@ -9,11 +9,11 @@ Concepts:
 
 - **Not retained**: fibjs does not store measures in the timeline, so they never appear in
   [performance.getEntries](../../module/ifs/performance.md#getEntries)/getEntriesByType/getEntriesByName and cannot be re-read after the
-  callback; capture them from a [PerformanceObserver](PerformanceObserver.md) instead (Node.js retains them).
+  callback; capture them from a [PerformanceObserver](PerformanceObserver.md) instead.
 - **startTime and duration**: startTime comes from the start mark, from an explicit number, or is
   0 when absent; duration comes from end - start or from the `duration` option.
 - **detail**: an arbitrary value attached at creation; it is `undefined` when the options [object](object.md)
-  had no `detail` (Node.js uses `null`).
+  had no `detail`.
 
 Obtained from:
 - the [PerformanceObserverEntryList](PerformanceObserverEntryList.md) of an observer registered for `measure`;
@@ -99,7 +99,7 @@ readonly Value PerformanceMeasure.detail;
 
 Holds whatever was passed as `detail` in the options form of [performance.measure](../../module/ifs/performance.md#measure); the value is
 returned by reference rather than copied. The measure(name, startMark, endMark) form cannot
-attach one, so there the property is `undefined` (Node.js uses `null`).
+attach one, so there the property is `undefined`.
 
 --------------------------
 ### name
@@ -122,8 +122,7 @@ readonly String PerformanceMeasure.entryType;
 ```
 
 The kind of timeline record: `mark` for a [PerformanceMark](PerformanceMark.md) and `measure` for a
-PerformanceMeasure. Node.js offers further [types](../../module/ifs/types.md) such as `resource`, `function` and `gc`;
-fibjs produces only these two.
+PerformanceMeasure; no other [types](../../module/ifs/types.md) are produced.
 
 --------------------------
 ### startTime

@@ -90,12 +90,12 @@ worker.on('exit', (code) => console.log('exit code', code)); // exit code 1
 
 Notes:
 
-- Node.js members that fibjs does not provide: `worker.exitCode`, `worker.stdin`, `worker.stdout`
+- Not provided: `worker.exitCode`, `worker.stdin`, `worker.stdout`
   and `worker.stderr`.
-- fibjs implements the constructor options `eval` and `workerData`, plus the fibjs-only
-  `file_system` and `safe_buffer`; the remaining Node.js options (`argv`, `env`, `execArgv`,
-  `resourceLimits`, `trackUnmanagedFds`, `signal`) are not read.
-- The `on<event>` properties (`ononline`, `onmessage`, `onerror`, `onexit`) are a fibjs
+- The constructor options `eval` and `workerData` are implemented, plus the [module](../../module/ifs/module.md)-only
+  `file_system` and `safe_buffer`; the options `argv`, `env`, `execArgv`,
+  `resourceLimits`, `trackUnmanagedFds` and `signal` are not read.
+- The `on<event>` properties (`ononline`, `onmessage`, `onerror`, `onexit`) are a
   convenience provided by [EventEmitter](EventEmitter.md); they carry the same payloads as `on('<event>')`.
 
 ## Inheritance
@@ -119,18 +119,18 @@ digraph {
 
 ```JavaScript
 new Worker(String path,
-    Object opts = {});
+    (Boolean eval, Value workerData, Boolean file_system, Boolean safe_buffer) opts = {});
 ```
 
 Parameters:
 * path: String, the Worker entry script; accepts an absolute [path](../../module/ifs/path.md), a relative [path](../../module/ifs/path.md) starting with ./ or ../, or the source code directly when opts.eval = true
-* opts: Object, construction options, supports eval, workerData, file_system and safe_buffer
+* opts: (Boolean eval, Value workerData, Boolean file_system, Boolean safe_buffer), construction options, supports eval, workerData, file_system and safe_buffer
 
 The `path` argument selects the source:
 
 - a script [path](../../module/ifs/path.md): absolute, starting with `./` or `../` (resolved against the current working
   directory), or a `file://` URL; a bare relative [path](../../module/ifs/path.md) such as `'worker.js'` throws `TypeError`
-  with code `ERR_WORKER_PATH`, as in Node.js;
+  with code `ERR_WORKER_PATH`;
 - JavaScript source when `opts.eval` is true; the source runs with the filename
   `[worker eval].js`.
 
@@ -363,7 +363,7 @@ Parameters:
 Every `ArrayBuffer` in `transfer` is detached on the sender before the message is queued (its
 `byteLength` becomes 0) and arrives usable in the worker; the message and the buffers are
 delivered together. fibjs only detaches ArrayBuffer entries: any other value, including a
-[MessagePort](MessagePort.md) that Node.js can transfer, is silently ignored and stays usable on the sender.
+[MessagePort](MessagePort.md), is silently ignored and stays usable on the sender.
 
 Example — transfer an ArrayBuffer to the worker:
 
@@ -401,8 +401,7 @@ Returns:
 The termination starts synchronously and the returned promise resolves when the worker emits
 `exit`, with the same code. A worker that has already exited resolves immediately with its
 recorded code, and calling terminate() twice is safe. A worker stopped by terminate() reports
-exit code 1, including a worker that was terminated before it went online (Node.js reports 0
-for that case); no `error` event is emitted for the interruption and the worker's pending
+exit code 1, including a worker that was terminated before it went online; no `error` event is emitted for the interruption and the worker's pending
 `beforeExit`/`exit` handlers do not run.
 
 Example — stop a worker that would otherwise run forever:
@@ -469,11 +468,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object Worker.on(Object map);
+Object Worker.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -513,22 +512,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object Worker.addListener(Object map);
+Object Worker.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -613,11 +612,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object Worker.prependListener(Object map);
+Object Worker.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -650,11 +649,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object Worker.once(Object map);
+Object Worker.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -685,11 +684,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object Worker.prependOnceListener(Object map);
+Object Worker.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -751,11 +750,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object Worker.off(Object map);
+Object Worker.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -780,7 +779,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -795,22 +794,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object Worker.removeListener(Object map);
+Object Worker.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -864,8 +863,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -887,32 +885,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-Worker.setMaxListeners(Integer n);
+EventEmitter Worker.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer Worker.getMaxListeners();
+Integer Worker.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -1024,7 +1047,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit

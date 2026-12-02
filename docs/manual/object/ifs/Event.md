@@ -26,8 +26,8 @@ Concepts:
   returns the flag value; acquire() waits like wait(). Because release() leaves the event set,
   an Event does not provide mutual exclusion — use [coroutine.Lock](../../module/ifs/coroutine.md#Lock) or [coroutine.Semaphore](../../module/ifs/coroutine.md#Semaphore) for
   that.
-- **Node.js / MDN**: Node.js has no direct equivalent (the closest shapes are an inverted
-  [Semaphore](Semaphore.md) or Atomics.wait); the [global](../../module/ifs/global.md) DOM-style `Event` class of fibjs is [DOMEvent](DOMEvent.md) and is
+- **Notes**: the closest shapes elsewhere are an inverted
+  [Semaphore](Semaphore.md) or Atomics.wait; the [global](../../module/ifs/global.md) DOM-style `Event` class is [DOMEvent](DOMEvent.md) and is
   unrelated to this class.
 
 Obtained from:

@@ -19,7 +19,7 @@ Concepts:
 - **Module [registry](../../module/ifs/registry.md)**: a new sandbox contains only the `module` and `buffer` modules.
   addBuiltinModules installs the full built-in [module](../../module/ifs/module.md) set together with the `node:` and `fibjs:`
   aliases, `[assert](../../module/ifs/assert.md)/strict` and the `/promises` submodules. Custom modules are registered with
-  add or addScript; [module](../../module/ifs/module.md) names and absolute paths are accepted, relative ids throw Error 20024.
+  add or addScript; [module](../../module/ifs/module.md) names and absolute paths are accepted, relative ids throw ERR_INVALID_STATE.
 - **Copies on add**: a dictionary added with add(Object mods) is copied entry by entry with
   [util.clone](../../module/ifs/util.md#clone), so a plain [object](object.md) becomes a new [object](object.md) with shared nested references while native
   values such as [Buffer](Buffer.md) keep their identity. Replacing an id replaces the registered [module](../../module/ifs/module.md).
@@ -38,10 +38,9 @@ Concepts:
   release it freezes only the internal context [global](../../module/ifs/global.md), so writes made through the standalone
   [global](../../module/ifs/global.md) [object](object.md) are still accepted and scripts observe `Object.isFrozen(globalThis) === false`.
   Do not use freeze as an immutability or security boundary.
-- **Comparison with Node.js [vm](../../module/ifs/vm.md)**: Node's [vm](../../module/ifs/vm.md) creates a context and evaluates code with [vm.Script](../../module/ifs/vm.md#Script)
-  or [vm.runInContext](../../module/ifs/vm.md#runInContext); it has no [module](../../module/ifs/module.md) [registry](../../module/ifs/registry.md). SandBox is a [module](../../module/ifs/module.md) loader with an optional
-  standalone [global](../../module/ifs/global.md) and no compile/eval API. Both are explicit about not being security
-  boundaries; unlike a Node [vm](../../module/ifs/vm.md) context, a default SandBox shares the host [global](../../module/ifs/global.md) [object](object.md).
+- **Notes**: SandBox is a [module](../../module/ifs/module.md) loader with an optional
+  standalone [global](../../module/ifs/global.md) and no compile/eval API. It is not a security boundary, and a default SandBox
+  shares the host [global](../../module/ifs/global.md) [object](object.md).
 
 Obtained from:
 - `new [vm.SandBox](../../module/ifs/vm.md#SandBox)(mods)`;
@@ -131,11 +130,11 @@ digraph {
 **Constructs a sandbox and registers the modules of the given dictionary**
 
 ```JavaScript
-new SandBox(Object mods = {});
+new SandBox(ValueMap mods = {});
 ```
 
 Parameters:
-* mods: Object, the [module](../../module/ifs/module.md) [object](object.md) dictionary to add
+* mods: [ValueMap](../../object/ifs/ValueMap.md), the [module](../../module/ifs/module.md) [object](object.md) dictionary to add
 
 The dictionary is added with add(Object mods). The new sandbox contains only the [module](../../module/ifs/module.md) and
 buffer built-ins and shares the host [global](../../module/ifs/global.md) [object](object.md); call addBuiltinModules to make the other
@@ -145,12 +144,12 @@ built-in modules available, and pass a [global](../../module/ifs/global.md) [obj
 **Constructs a sandbox with a custom require function**
 
 ```JavaScript
-new SandBox(Object mods,
+new SandBox(ValueMap mods,
     Function(String id) => Value require);
 ```
 
 Parameters:
-* mods: Object, the [module](../../module/ifs/module.md) [object](object.md) dictionary to add
+* mods: [ValueMap](../../object/ifs/ValueMap.md), the [module](../../module/ifs/module.md) [object](object.md) dictionary to add
 * require: Function(String id) => Value, a custom require function; when a [module](../../module/ifs/module.md) does not exist, the custom function is called first, and if it returns nothing the [module](../../module/ifs/module.md) is loaded from files
 
 The function is called whenever an id is not found in the [module](../../module/ifs/module.md) [registry](../../module/ifs/registry.md). When it returns a
@@ -162,12 +161,12 @@ handles the sandbox fallback lookup; [module](../../module/ifs/module.md) code s
 **Constructs a sandbox with an independent [global](../../module/ifs/global.md) [object](object.md)**
 
 ```JavaScript
-new SandBox(Object mods,
+new SandBox(ValueMap mods,
     Object global);
 ```
 
 Parameters:
-* mods: Object, the [module](../../module/ifs/module.md) [object](object.md) dictionary to add
+* mods: [ValueMap](../../object/ifs/ValueMap.md), the [module](../../module/ifs/module.md) [object](object.md) dictionary to add
 * global: Object, the initial Global properties to set
 
 The given [object](object.md) becomes the standalone [global](../../module/ifs/global.md) of the sandbox: its properties are populated
@@ -179,13 +178,13 @@ only mode in which [global](../../module/ifs/global.md) and freeze are available
 **Constructs a sandbox with a custom require function and an independent [global](../../module/ifs/global.md) [object](object.md)**
 
 ```JavaScript
-new SandBox(Object mods,
+new SandBox(ValueMap mods,
     Function(String id) => Value require,
     Object global);
 ```
 
 Parameters:
-* mods: Object, the [module](../../module/ifs/module.md) [object](object.md) dictionary to add
+* mods: [ValueMap](../../object/ifs/ValueMap.md), the [module](../../module/ifs/module.md) [object](object.md) dictionary to add
 * require: Function(String id) => Value, a custom require function; when a [module](../../module/ifs/module.md) does not exist, the custom function is called first, and if it returns nothing the [module](../../module/ifs/module.md) is loaded from files
 * global: Object, the initial Global properties to set
 
@@ -208,10 +207,10 @@ A sandbox created without that argument shares the host [global](../../module/if
 
 --------------------------
 ### modules
-**Object, Queries a dictionary copy of all modules currently in the sandbox**
+**[ValueMap](../../object/ifs/ValueMap.md), Queries a dictionary copy of all modules currently in the sandbox**
 
 ```JavaScript
-readonly Object SandBox.modules;
+readonly ValueMap SandBox.modules;
 ```
 
 The keys are the registered ids, including the `node:` and `fibjs:` aliases of built-in
@@ -255,7 +254,7 @@ Parameters:
 * id: String, the name of the [module](../../module/ifs/module.md) to add; this [path](../../module/ifs/path.md) is unrelated to the running script and must be an absolute [path](../../module/ifs/path.md) or a [module](../../module/ifs/module.md) name
 * mod: Value, the [module](../../module/ifs/module.md) [object](object.md) to add
 
-The id must be a [module](../../module/ifs/module.md) name or an absolute [path](../../module/ifs/path.md); a relative id throws Error 20024 ("does
+The id must be a [module](../../module/ifs/module.md) name or an absolute [path](../../module/ifs/path.md); a relative id throws ERR_INVALID_STATE ("does
 not accept relative [path](../../module/ifs/path.md)"). The value is copied with [util.clone](../../module/ifs/util.md#clone): a plain [object](object.md) becomes a new
 [object](object.md) whose nested references are shared with the original, while native values such as
 [Buffer](Buffer.md) keep their identity. Registering an existing id replaces the [module](../../module/ifs/module.md).
@@ -264,11 +263,11 @@ not accept relative [path](../../module/ifs/path.md)"). The value is copied with
 **Adds a dictionary of modules to the sandbox**
 
 ```JavaScript
-SandBox.add(Object mods);
+SandBox.add(ValueMap mods);
 ```
 
 Parameters:
-* mods: Object, the [module](../../module/ifs/module.md) [object](object.md) dictionary to add; added javascript modules are copied so that modifications made by the sandbox do not interfere with each other
+* mods: [ValueMap](../../object/ifs/ValueMap.md), the [module](../../module/ifs/module.md) [object](object.md) dictionary to add; added javascript modules are copied so that modifications made by the sandbox do not interfere with each other
 
 Every entry is added as with add(String id, Value mod): the keys must not be relative and
 each value is copied individually, so a modification made by sandbox code to a copied plain
@@ -455,7 +454,7 @@ When a file with this extension is required, the compiler is called with the fil
 an [object](object.md) `{ filename }` and must return JavaScript source; the compiled [module](../../module/ifs/module.md) is cached,
 so the compiler runs once per file. Re-registering an extension replaces the compiler. The
 extname must start with '.' and must not be a built-in extension ('.js', '.[json](../../module/ifs/json.md)', '.jsc',
-'.wasm'); a malformed name throws ReferenceError, a reserved name throws Error 20024.
+'.wasm'); a malformed name throws ReferenceError, a reserved name throws ERR_INVALID_STATE.
 
 Example:
 

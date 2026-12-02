@@ -1,15 +1,15 @@
 # Module db
 The db [module](module.md) opens and manages database connections: it is the single entry
 
-point for the SQL engines ([SQLite](../../object/ifs/SQLite.md), [MySQL](../../object/ifs/MySQL.md), PostgreSQL, MSSQL, DaMeng and generic ODBC)
-plus the [Redis](../../object/ifs/Redis.md) and [LevelDB](../../object/ifs/LevelDB.md) key-value stores
+point for the SQL engines ([SQLite](../../object/ifs/SQLite.md), [MySQL](../../object/ifs/MySQL.md), PostgreSQL, MSSQL, DaMeng, KingbaseES and
+generic ODBC) plus the [Redis](../../object/ifs/Redis.md) and [LevelDB](../../object/ifs/LevelDB.md) key-value stores
 
 Main capabilities:
 
 - **Generic SQL entry**: `open` dispatches on the protocol prefix of the connection
   string and returns the engine-specific connection [object](../../object/ifs/object.md);
 - **Per-engine SQL entries**: `openSQLite`, `openMySQL`, `openPSQL`, `openMSSQL`,
-  `openDM` and `openOdbc`;
+  `openDM`, `openKingbase` and `openOdbc`;
 - **Key-value stores**: `openRedis` ([Redis](../../object/ifs/Redis.md) server) and `openLevelDB` (embedded
   directory database);
 - **Shared connection API**: every SQL connection derives from [DbConnection](../../object/ifs/DbConnection.md) and offers
@@ -19,11 +19,11 @@ Main capabilities:
 Concepts:
 
 - **Connection strings**: `proto://user:password@host:port/database`. `open` accepts
-  the prefixes `sqlite:`, `mysql:`, `odbc:`, `mssql:`, `psql:` and `dm:`; a string
-  without a known prefix fails with error number 20004. [SQLite](../../object/ifs/SQLite.md) takes a file [path](path.md) and
-  creates the file when it is missing; the server engines take host, port and database
-  name from the URL. `redis://` and `leveldb:` are not accepted by `open` and have
-  dedicated methods.
+  the prefixes `sqlite:`, `mysql:`, `odbc:`, `mssql:`, `psql:`, `dm:` and `kingbase:`;
+  a string without a known prefix fails with error number 20004. [SQLite](../../object/ifs/SQLite.md) takes a file
+  [path](path.md) and creates the file when it is missing; the server engines take host, port and
+  database name from the URL. `redis://` and `leveldb:` are not accepted by `open` and
+  have dedicated methods.
 - **Quoting and parameters**: SQL text uses `?` placeholders. `execute(sql, ...args)`
   and `format` substitute escaped values into the string (`format` returns the SQL
   without running it), while `prepare` returns a [Statement](../../object/ifs/Statement.md) whose engine binds the
@@ -33,6 +33,12 @@ Concepts:
   INSERT/UPDATE/DELETE result is an array-like whose `affected` property holds the row
   count and `insertId` the generated key (mssql has no `insertId`). A string with
   several statements returns an array of result sets.
+- **Column value [types](types.md)**: engines share one logical type contract. `DATE` and `TIME`
+  are strings, `DATETIME`/`TIMESTAMP` are Date values, `TIMESTAMPTZ`/`DATETIMEOFFSET`
+  are absolute Date values, `BIGINT`/`DECIMAL`/`NUMERIC` are exact strings, booleans
+  are boolean, `BIT(n)` is a bit string, binary columns are [Buffer](../../object/ifs/Buffer.md), `JSON`/`JSONB` are
+  parsed objects, `UUID` is a lowercase string and PostgreSQL arrays are arrays. See
+  the [DbConnection](../../object/ifs/DbConnection.md) class for the full table.
 - **Transactions**: `begin`/`commit`/`rollback` without an argument start, commit and
   roll back the current transaction; with a `point` name they work on a savepoint.
   `trans(func)` runs func inside a transaction, commits when it returns a value other
@@ -113,13 +119,15 @@ const conn = db.openSQLite(path.join(dir, 'tx.db'));
 conn.execute('CREATE TABLE log (msg TEXT)');
 const committed = conn.trans((c) => {
     c.execute('INSERT INTO log (msg) VALUES (?)', 'kept');
-    return true;
+    return 'committed';
 });
-const rolledBack = conn.trans((c) => {
-    c.execute('INSERT INTO log (msg) VALUES (?)', 'discarded');
-    return false; // false rolls the transaction back
-});
-console.log(committed, rolledBack); // true false
+try {
+    conn.trans((c) => {
+        c.execute('INSERT INTO log (msg) VALUES (?)', 'discarded');
+        throw new Error('rollback');
+    });
+} catch (e) {}
+console.log(committed); // committed
 console.log(conn.execute('SELECT * FROM log').length); // 1
 
 conn.close();
@@ -157,13 +165,13 @@ Returns:
 
 prefix of connString
 
-Accepted prefixes: `sqlite:`, `mysql:`, `odbc:`, `mssql:`, `psql:` and `dm:`. The
-returned [object](../../object/ifs/object.md) is the engine-specific subclass of [DbConnection](../../object/ifs/DbConnection.md) ([SQLite](../../object/ifs/SQLite.md), [MySQL](../../object/ifs/MySQL.md) or
-the ODBC-based mssql/psql/dm/odbc [object](../../object/ifs/object.md)); only the shared [DbConnection](../../object/ifs/DbConnection.md) API is
-guaranteed, use `type` to branch on the engine. `redis://` and `leveldb:` strings
-are rejected here: call openRedis / openLevelDB instead. A string without a known
-prefix fails with error number 20004; a failed connection reports the driver error
-with number 20024.
+Accepted prefixes: `sqlite:`, `mysql:`, `odbc:`, `mssql:`, `psql:`, `dm:` and
+`kingbase:`. The returned [object](../../object/ifs/object.md) is the engine-specific subclass of [DbConnection](../../object/ifs/DbConnection.md)
+([SQLite](../../object/ifs/SQLite.md), [MySQL](../../object/ifs/MySQL.md) or the ODBC-based mssql/psql/dm/kingbase/odbc [object](../../object/ifs/object.md)); only the
+shared [DbConnection](../../object/ifs/DbConnection.md) API is guaranteed, use `type` to branch on the engine.
+`redis://` and `leveldb:` strings are rejected here: call openRedis / openLevelDB
+instead. A string without a known prefix fails with error number 20004; a failed
+connection reports the driver error with ERR_INVALID_STATE.
 
 Example — select the engine with the protocol prefix:
 
@@ -196,7 +204,7 @@ prefix fails with error number 20004. The user and password are URI-decoded, the
 database name is the URL [path](path.md) (may be empty) and the port defaults to 3306. The
 character set is fixed to utf8mb4 and query-string options are not read, so
 credentials must be part of the URL. A server that cannot be reached reports error
-number 20024 ("Failed to connect to server"). Use close() to end the session.
+ERR_INVALID_STATE ("Failed to connect to server"). Use close() to end the session.
 
 Example — connect and run a statement (needs a [MySQL](../../object/ifs/MySQL.md) server):
 
@@ -237,7 +245,7 @@ in-memory database and an empty string opens a temporary on-disk database; both
 lose their data when the connection is closed. Every connection enables WAL
 journaling, `synchronous=normal` and `temp_store=memory`, and waits up to 5000 ms
 for a busy file (see [SQLite.timeout](../../object/ifs/SQLite.md#timeout)). Failures such as a missing parent directory
-report error number 20024 with the [SQLite](../../object/ifs/SQLite.md) message.
+report ERR_INVALID_STATE with the [SQLite](../../object/ifs/SQLite.md) message.
 
 Example — create a database file in a temporary directory:
 
@@ -277,7 +285,7 @@ Returns:
 
 Only `odbc://` strings are accepted; the driver name is required and is read from
 the `Driver` (or `driver`) query-string parameter: `odbc://user:pass@host/db?driver=MyDriver`.
-Without it the call fails with error number 20024 ("odbc: no driver specified.").
+Without it the call fails with ERR_INVALID_STATE ("odbc: no driver specified.").
 The URL is translated into an ODBC connection string with the Driver, Server,
 optional Port and Database, Uid and Pwd attributes; other ODBC attributes cannot be
 set from the URL. The returned [object](../../object/ifs/object.md) reports type `"odbc"`; install the driver
@@ -301,7 +309,7 @@ Only `mssql://` strings are accepted; the port defaults to 1433 and the driver t
 `libtdsodbc.so` on posix (freetds must be installed) or "SQL Server" on Windows.
 Append `?driver=msodbcsql17` (or another name/[path](path.md)) to use a different driver. The
 returned [object](../../object/ifs/object.md) reports type `"mssql"`; note that mssql does not provide `insertId`
-in execution results. Connection failures report error number 20024 with the
+in execution results. Connection failures report ERR_INVALID_STATE with the
 driver diagnostics.
 
 --------------------------
@@ -324,6 +332,35 @@ file must be copied from the DaMeng installation into the system library [path](
 configured in unixODBC. The connection is established with
 `Server=host:port` (falling back to separate Server/Port attributes) and
 TrustServerCertificate enabled. The returned [object](../../object/ifs/object.md) reports type `"dm"`.
+
+--------------------------
+### openKingbase
+**Opens a KingbaseES database**
+
+```JavaScript
+static DbConnection db.openKingbase(String connString) async;
+```
+
+Parameters:
+* connString: String, the database description, such as: kingbase://user:pass@host:54321/db
+
+Returns:
+* [DbConnection](../../object/ifs/DbConnection.md), returns the database connection [object](../../object/ifs/object.md)
+
+Only `kingbase://` strings are accepted; the port defaults to 54321 and the
+connection is carried by the KingbaseES ODBC driver (KODBC). Install the driver
+first: on posix keep `kdbodbcw.so` and its `libkci.so` where unixODBC can load them
+(or select the file with `?Driver=/[path](path.md)/to/kdbodbcw.so`); on Windows the registered
+"KingbaseES ... ODBC Driver" names of the common releases are tried. Use the KODBC
+package that matches the server version: a V8 driver does not speak the SCRAM
+authentication of V9 (the server must allow md5) and cannot read the V9 catalog for
+table metadata. V8 servers require KODBC (psqlODBC cannot speak their protocol),
+while V9 servers in PostgreSQL mode can also be opened through openPSQL. The SQL
+dialect is the PostgreSQL one (quoted text, BYTEA [hex](hex.md) for buffers, true/false
+booleans) and getTableInfo uses the ODBC catalog API. Append `?Driver=<name-or-[path](path.md)>`
+to choose another driver. The returned [object](../../object/ifs/object.md) reports type `"kingbase"`; `insertId`
+is not provided. A failed connection reports the driver diagnostics with the
+SQLSTATE in `code`.
 
 --------------------------
 ### openPSQL

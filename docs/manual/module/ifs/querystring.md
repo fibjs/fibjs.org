@@ -3,8 +3,8 @@ The querystring [module](module.md) parses and serializes URL query strings with
 
 `parse` builds an [HttpCollection](../../object/ifs/HttpCollection.md) from a query string, `stringify` serializes an [object](../../object/ifs/object.md) back
 into a query string, and `escape`/`unescape` apply the same percent-[encoding](encoding.md) to individual
-values. It is the fibjs counterpart of the Node.js `querystring` [module](module.md); both runtimes treat
-it as legacy, and [URLSearchParams](../../object/ifs/URLSearchParams.md) covers most use cases with the standard API.
+values. It is kept as a legacy interface; [URLSearchParams](../../object/ifs/URLSearchParams.md) covers most use cases with the
+standard API.
 
 Concepts:
 
@@ -16,12 +16,13 @@ separators is skipped and an empty name is kept.
 collection compares names case-insensitively, stores strings, keeps every value of a
 repeated name (`get` returns the first one, `all(name)`/`getAll(name)` return the array),
 and its iteration helpers (`forEach`, `keys`, `values`, `entries`) sort the keys in place.
-`toJSON()` returns the plain multi-value [object](../../object/ifs/object.md) that Node.js would have returned.
-- **Options**: `sep` and `eq` replace the default separators; the fourth argument exists for
-Node.js compatibility but no option (`maxKeys`, `decodeURIComponent`) is implemented, so
-every pair is parsed.
+`toJSON()` returns the plain multi-value [object](../../object/ifs/object.md) form.
+- **Options**: `sep` and `eq` replace the default separators. The fourth argument is the options
+[object](../../object/ifs/object.md): `maxKeys` caps the number of pairs that are parsed and defaults to 1000, with `0`
+meaning "no limit"; `decodeURIComponent` (a function) replaces the built-in decoder, which is
+how a stricter or more lenient decoding can be plugged in.
 - **Escaping**: escape encodes everything except the unreserved characters, with a space
-becoming `+` (Node.js writes `%20`); unescape decodes every percent escape, including the
+becoming `+`; unescape decodes every percent escape, including the
 reserved characters that the standard decodeURI leaves alone, but keeps a literal `+` as
 it is. Malformed escapes are decoded leniently instead of being preserved as written, so
 validate untrusted input.
@@ -88,7 +89,7 @@ Returns:
 * String, the encoded string
 
 Every character outside the unreserved set `A-Z a-z 0-9 - _ . ! ~ * ' ( )` is
-percent-encoded with upper-case [hex](hex.md) digits; the escape matches Node.js except that a
+percent-encoded with upper-case [hex](hex.md) digits, except that a
 space becomes `+` instead of `%20`. The result round-trips through unescape and is the
 [encoding](encoding.md) used by stringify for names and values.
 
@@ -127,7 +128,7 @@ Parameters:
 * str: String, query string to parse
 * sep: String, separator between pairs, default `&`
 * eq: String, separator between name and value, default `=`
-* opt: Object, reserved for Node.js options; not supported and ignored
+* opt: Object, the options [object](../../object/ifs/object.md); `maxKeys` caps the number of pairs, `decodeURIComponent`
 
 Returns:
 * [HttpCollection](../../object/ifs/HttpCollection.md), the parsed [HttpCollection](../../object/ifs/HttpCollection.md)
@@ -136,8 +137,7 @@ The string is split with `sep`, each pair is split at the first `eq`, and both s
 are decoded with unescape. Repeated names keep every value, `get` returns the first one
 and `all(name)`/`getAll(name)` return the full array; empty segments are skipped and an
 empty name is kept. The result compares names case-insensitively and sorts the keys in
-place when an iteration helper is used. The fourth argument is accepted for Node.js
-compatibility but is ignored.
+place when an iteration helper is used. The fourth argument is accepted but is ignored.
 
 Example — read repeated values and the plain [object](../../object/ifs/object.md) form:
 
@@ -155,17 +155,17 @@ console.log(JSON.stringify(query.toJSON())); // {"a":["1","2"],"b":"x"}
 **Serializes an [object](../../object/ifs/object.md) into a query string**
 
 ```JavaScript
-static String querystring.stringify(Object obj,
+static String querystring.stringify(ValueMap obj,
     String sep = "&",
     String eq = "=",
     Object opt = {});
 ```
 
 Parameters:
-* obj: Object, [object](../../object/ifs/object.md) to serialize
+* obj: [ValueMap](../../object/ifs/ValueMap.md), [object](../../object/ifs/object.md) to serialize
 * sep: String, separator between pairs, default `&`
 * eq: String, separator between name and value, default `=`
-* opt: Object, reserved for Node.js options; not supported and ignored
+* opt: Object, reserved for options; not supported and ignored
 
 Returns:
 * String, the serialized query string
@@ -173,9 +173,9 @@ Returns:
 The own enumerable properties are written in their enumeration order; a value that is
 an array is written as one pair per element with the same name. Values are converted to
 strings with the usual rules, so `null` and `undefined` are written as `null` and
-`undefined` (Node.js writes empty values), a number keeps its text and a nested [object](../../object/ifs/object.md)
+`undefined`, a number keeps its text and a nested [object](../../object/ifs/object.md)
 becomes `[[object](../../object/ifs/object.md) Object]`. Names and values are encoded with escape, writing a space as
-`+`. The fourth argument is accepted for Node.js compatibility but is ignored.
+`+`. The fourth argument is accepted but is ignored.
 
 Example — arrays and custom separators:
 

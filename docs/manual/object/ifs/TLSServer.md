@@ -32,9 +32,8 @@ Concepts:
   connections continue to be served.
 - **Events**: inherited from [net.TcpServer](../../module/ifs/net.md#TcpServer) - 'listening' after start()/listen(), 'connection'
   with the raw accepted [Socket](Socket.md) before the handshake, 'error' with a message string and 'close'
-  on stop(). Node.js [tls.Server](../../module/ifs/tls.md#Server) reports the established session through 'secureConnection'
-  instead and passes an Error to 'error'.
-- **Node.js differences**: the class is exported as [tls.Server](../../module/ifs/tls.md#Server) (not tls.TLSServer), the
+  on stop().
+- **Notes**: the class is exported as [tls.Server](../../module/ifs/tls.md#Server), the
   constructor may bind the port, SNI is configured on the context (setSNIContext) instead of
   server.addContext(), and there is no getTicketKeys/setTicketKeys, maxConnections or unref.
 
@@ -52,18 +51,18 @@ const crypto = require('crypto');
 const pk = crypto.generateKeyPair('ec', {
     namedCurve: 'secp256r1'
 });
-const cert = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const cert = crypto.generateX509Certificate({
     subject: {
         CN: 'localhost'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'localhost'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 1,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
 
 // createServer() only stores the options and the listener: listen() binds the
@@ -79,7 +78,7 @@ server.listen(0, '127.0.0.1');
 console.log(server.address().port > 0); // true
 
 const client = tls.connect(server.address().port, 'localhost', {
-    ca: cert.pem
+    ca: cert
 });
 client.write('hello server');
 console.log(client.read().toString()); // hello server
@@ -97,18 +96,18 @@ const crypto = require('crypto');
 const pk = crypto.generateKeyPair('ec', {
     namedCurve: 'secp256r1'
 });
-const cert = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const cert = crypto.generateX509Certificate({
     subject: {
         CN: 'localhost'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'localhost'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 2,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
 const ctx = tls.createSecureContext({
     key: pk.privateKey,
@@ -127,7 +126,7 @@ server.on('close', () => console.log('closed'));
 server.listen(0, '127.0.0.1');
 
 const client = tls.connect(server.address().port, 'localhost', {
-    ca: cert.pem
+    ca: cert
 });
 client.write('events');
 console.log(client.read().toString()); // events
@@ -160,13 +159,13 @@ digraph {
 ```JavaScript
 new TLSServer(SecureContext context,
     Integer port,
-    Function(TLSSocket socket) => Value listener);
+    Function(TLSSocket socket) => void listener);
 ```
 
 Parameters:
 * context: [SecureContext](SecureContext.md), specifies the secure context used to create TLSServer
 * port: Integer, specifies the listening port
-* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([TLSSocket](TLSSocket.md) socket) => Value | Object | String, the connection handler
+* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([TLSSocket](TLSSocket.md) socket) => void, the connection handler
 
 The port is bound during construction and start() begins accepting; port 0 asks the
 operating system for a free one, read it from address() or socket.localPort afterwards. The
@@ -180,14 +179,14 @@ per accepted connection in its own fiber.
 new TLSServer(SecureContext context,
     String addr,
     Integer port,
-    Function(TLSSocket socket) => Value listener);
+    Function(TLSSocket socket) => void listener);
 ```
 
 Parameters:
 * context: [SecureContext](SecureContext.md), specifies the secure context used to create TLSServer
 * addr: String, specifies the listening address
 * port: Integer, specifies the listening port
-* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([TLSSocket](TLSSocket.md) socket) => Value | Object | String, the connection handler
+* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([TLSSocket](TLSSocket.md) socket) => void, the connection handler
 
 addr is an IP literal such as '127.0.0.1'; an empty string listens on all local addresses.
 The port is bound during construction and start() begins accepting.
@@ -197,12 +196,12 @@ The port is bound during construction and start() begins accepting.
 
 ```JavaScript
 new TLSServer(Object options,
-    Function(TLSSocket socket) => Value listener);
+    Function(TLSSocket socket) => void listener);
 ```
 
 Parameters:
 * options: Object, the options needed to create a secure context with [tls.createSecureContext](../../module/ifs/tls.md#createSecureContext)
-* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([TLSSocket](TLSSocket.md) socket) => Value | Object | String, the connection handler
+* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([TLSSocket](TLSSocket.md) socket) => void, the connection handler
 
 The TLS keys are passed to [tls.createSecureContext](../../module/ifs/tls.md#createSecureContext) with isServer true, so cert and key are
 usually required for a usable server; in addition `address` (default all local addresses)
@@ -215,12 +214,12 @@ listener forms are described on the class page.
 
 ```JavaScript
 new TLSServer(SecureContext context,
-    Function(TLSSocket socket) => Value listener);
+    Function(TLSSocket socket) => void listener);
 ```
 
 Parameters:
 * context: [SecureContext](SecureContext.md), specifies the secure context used to create TLSServer
-* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([TLSSocket](TLSSocket.md) socket) => Value | Object | String, the connection handler
+* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([TLSSocket](TLSSocket.md) socket) => void, the connection handler
 
 The deferred form stores the context and the listener, so lifecycle events can be registered
 before listen(port[, addr[, backlog]]) binds and starts. address() throws until the server
@@ -397,7 +396,6 @@ readonly Socket TLSServer.socket;
 The underlying listening [Socket](Socket.md) exposes the bound family/localAddress/localPort; it is useful
 for diagnostics, but do not call accept on it because the server owns the accept loop. It
 throws when the server was created by the handler-only constructor and is not bound yet.
-Node.js hides the listening handle.
 
 --------------------------
 ### timeout
@@ -451,18 +449,18 @@ function selfSigned(cn) {
     const pk = crypto.generateKeyPair('ec', {
         namedCurve: 'secp256r1'
     });
-    const cert = crypto.createCertificateRequest({
-        key: pk.privateKey,
+    const cert = crypto.generateX509Certificate({
         subject: {
             CN: cn
-        }
-    }).issue({
-        key: pk.privateKey,
-        issuer: {
-            CN: cn
         },
-        validFrom: new Date(Date.now() - 1000),
-        days: 1
+        publicKey: pk.privateKey,
+        serialNumber: 3,
+        notBefore: new Date(Date.now() - 1000),
+        notAfter: new Date(Date.now() + 1 * 86400000),
+        signature: {
+            digest: 'sha256',
+            key: pk.privateKey
+        }
     });
     return {
         pk,
@@ -520,8 +518,11 @@ with createSecureContext and passing it to the other overload.
 **Starts the current server**
 
 ```JavaScript
-TLSServer.start();
+TcpServer TLSServer.start();
 ```
+
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
 
 Begins the accept loop and emits 'listening'. The server must already be bound: the
 constructors with a port/address bind in the constructor while the handler-only form needs
@@ -533,7 +534,7 @@ error. Each accepted client is passed to the 'connection' listeners and then to 
 **Binds the address and port and starts listening for connections**
 
 ```JavaScript
-TLSServer.listen(Integer port,
+TcpServer TLSServer.listen(Integer port,
     String addr = "",
     Integer backlog = -1) async;
 ```
@@ -543,33 +544,41 @@ Parameters:
 * addr: String, specifies the TCP server listening address; "" means listening on all local addresses
 * backlog: Integer, specifies the maximum length of the connection queue, -1 means using the system default
 
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
+
  Binds and starts the accept loop in one call, emitting 'listening'. Port 0 asks the operating
  system for an ephemeral port, read it from address(). backlog -1 passes the system default to
  the operating system. A second listen on the same server throws ERR_SERVER_ALREADY_LISTEN,
- and a failed bind (for example EADDRINUSE) carries syscall 'listen' like Node.js.
+ and a failed bind (for example EADDRINUSE) carries syscall 'listen'.
 
 --------------------------
 ### stop
 **Closes the socket and aborts the running server**
 
 ```JavaScript
-TLSServer.stop() async;
+TcpServer TLSServer.stop() async;
 ```
+
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
 
 Closes the listening socket and emits 'close' immediately; the accepted connections are not
 closed and keep running in their handler fibers (the handler owns them). Stopping a server
-that was never bound is a no-op. Node.js server.close() instead waits for the active
-connections to end before emitting 'close'.
+that was never bound is a no-op.
 
 --------------------------
 ### close
 **Closes the socket and aborts the running server; an alias of stop()**
 
 ```JavaScript
-TLSServer.close() async;
+TcpServer TLSServer.close() async;
 ```
 
-Identical to stop(), provided for the Node.js naming; both are awaitable.
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
+
+Identical to stop(); both are awaitable.
 
 --------------------------
 ### address
@@ -585,8 +594,7 @@ Returns:
 The result has the shape { address, family, port }, where family is 'IPv4' or 'IPv6' and port
 is the real port after listen(0). For a unix socket or Windows pipe the address is the bound
 [path](../../module/ifs/path.md) while family/port are placeholders ('IPv4'/0). The method throws before the server is
-bound (number 20009); Node.js returns null instead and returns the [path](../../module/ifs/path.md) string for pipe
-servers.
+bound (number 20009).
 
 Example — discovering the port assigned to listen(0):
 
@@ -627,11 +635,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object TLSServer.on(Object map);
+Object TLSServer.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -671,22 +679,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object TLSServer.addListener(Object map);
+Object TLSServer.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -771,11 +779,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object TLSServer.prependListener(Object map);
+Object TLSServer.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -808,11 +816,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object TLSServer.once(Object map);
+Object TLSServer.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -843,11 +851,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object TLSServer.prependOnceListener(Object map);
+Object TLSServer.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -909,11 +917,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object TLSServer.off(Object map);
+Object TLSServer.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -938,7 +946,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -953,22 +961,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object TLSServer.removeListener(Object map);
+Object TLSServer.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -1022,8 +1030,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -1045,32 +1052,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-TLSServer.setMaxListeners(Integer n);
+EventEmitter TLSServer.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer TLSServer.getMaxListeners();
+Integer TLSServer.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -1182,7 +1214,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit
@@ -1268,8 +1300,7 @@ event TLSServer.listening();
 ```
 
 Emitted synchronously by start()/listen(), after the socket is listening and before the first
-accept; observe it with on('listening') or the onlistening shorthand. Node.js emits
-'listening' asynchronously once the bind completes.
+accept; observe it with on('listening') or the onlistening shorthand.
 
 --------------------------
 ### connection
@@ -1283,8 +1314,7 @@ Parameters:
 * socket: [Socket](Socket.md), the newly established [Socket](Socket.md) connection [object](object.md)
 
 Emitted before the handler is invoked for the same [Socket](Socket.md), on the accepting fiber; a long
-listener delays further accepts, so offload work to the handler or to a new fiber. Node.js
-emits 'connection' with its socket in the same way.
+listener delays further accepts, so offload work to the handler or to a new fiber.
 
 --------------------------
 ### error
@@ -1297,8 +1327,7 @@ event TLSServer.error(String msg);
 Parameters:
 * msg: String, the error message
 
-Emitted for accept-loop failures with a plain message string, not with an Error [object](object.md) as in
-Node.js. An exception thrown by the handler does not emit this event: it is logged and the
+Emitted for accept-loop failures with a plain message string, not with an Error [object](object.md). An exception thrown by the handler does not emit this event: it is logged and the
 connection is closed.
 
 --------------------------
@@ -1310,6 +1339,5 @@ event TLSServer.close();
 ```
 
 Emitted by stop()/close() immediately after the listening socket is closed, even when
-connections are still open. Node.js emits 'close' only after the server has stopped
-accepting and all connections have ended.
+connections are still open.
 

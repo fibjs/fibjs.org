@@ -14,33 +14,32 @@ Concepts:
   [path](../../module/ifs/path.md)/address string that serves static files or forwards to another server. A function
   is called with the [HttpRequest](HttpRequest.md), the capture groups of a routing map and the
   [HttpResponse](HttpResponse.md): `(req, ...captures, res)`, so `(req)` and `(req, res)` both work. Write
-  the reply through res (or req.response, the same [object](object.md)). A returned value is treated
-  as the **next handler**, not as the response body: returning a function chains it,
-  returning a string tries to serve it as a file [path](../../module/ifs/path.md) or an [http](../../module/ifs/http.md)(s) address, and any
-  other value fails the reply with an internal error (500), so use a block body for
-  `(req) => { ... }` handlers.
+  the reply through res (or req.response, the same [object](object.md)); the function's return value
+  is ignored, and `(req) => res.write('ok')` is valid. End the reply with res.end()
+  (or req.response.end()).
 - **Lifecycle**: each accepted connection runs a parse-invoke-send loop, and the parsed
-  request and its response are reused across keep-alive requests. An exception thrown by
-  the handler is caught, logged as `[HttpHandler](HttpHandler.md): <error>` and answered with an empty 500;
-  a request that cannot be parsed (bad request line, header or body above a limit) is
-  answered with 400 and the connection is closed. There is no built-in 404: an untouched
-  response is a 200 with an empty body.
+  request and its response are reused across keep-alive requests. An HTTP/1.1 request
+  without Host is rejected with 400, and `Expect: 100-continue` receives the interim 100
+  response before the body is read. An exception thrown by the handler is caught, logged
+  as `[HttpHandler](HttpHandler.md): <error>` and answered with an empty 500; a request that cannot be
+  parsed is answered with 400 and the connection is closed. A request over a header limit
+  is answered with 431 and one over the body limit with 413. There is no built-in 404: an
+  untouched response is a 200 with an empty body.
 - **Automatic headers**: a Server header is added unless the handler set one (serverName,
-  default `fibjs/<version>`), a plain 200 without Last-Modified or Cache-Control gets
-  `Cache-Control: no-cache, no-store` and `Expires: -1`, and a HEAD request receives
-  headers only. There is no automatic Date header.
-- **CORS**: enableCrossOrigin serves the CORS protocol for every handler: a request with
-  an Origin header gets Access-Control-Allow-Credentials and
-  Access-Control-Allow-Origin, and an OPTIONS preflight is answered directly with
-  Allow-Methods `*`, the configured Allow-[Headers](Headers.md) and Max-Age 1728000, without invoking
-  the handler.
+  default `fibjs/<version>`), a Date header is always added, a plain 200 without
+  Last-Modified, Cache-Control or Expires gets `Cache-Control: no-cache, no-store` and a
+  past `Expires` date, and a HEAD request receives headers only.
+- **CORS**: enableCrossOrigin serves the CORS protocol for every handler. A request with
+  an Origin header that passes the configured origins allowlist gets
+  Access-Control-Allow-Origin and Vary: Origin; Access-Control-Allow-Credentials is
+  sent only when explicitly enabled, and an OPTIONS preflight is answered directly with
+  Allow-Methods echoing Access-Control-Request-Method, the configured Allow-[Headers](Headers.md) and
+  Max-Age 1728000, without invoking the handler.
 - **Limits and compression**: maxHeadersCount, maxHeaderSize and maxBodySize bound the
-  parsed request (a request over a limit is answered with 400); enableEncoding
-  compresses eligible text replies transparently when the client accepts gzip or
-  deflate. Node.js has no body limit and no automatic compression.
-- **Node.js differences**: Node passes `(req, res)` to a createServer listener and emits
-  request/upgrade/clientError events; fibjs accepts the handler forms above, adds
-  `req.response`, and forwards the [TcpServer](TcpServer.md) events.
+  parsed request (431 for headers, 413 for the body); enableEncoding compresses eligible
+  text replies transparently when the client accepts gzip or deflate.
+- **[Handler](Handler.md) forms**: the handler receives a single request [object](object.md) (see above), the response is
+  reached through `req.response`, and the [TcpServer](TcpServer.md) events are forwarded.
 
 Obtained from:
 - `new [http.Server](../../module/ifs/http.md#Server)(port, hdlr)` / `new [http.Server](../../module/ifs/http.md#Server)(addr, port, hdlr)` — bound, ready for
@@ -150,16 +149,16 @@ digraph {
 
 ```JavaScript
 new HttpServer(Integer port,
-    Function(HttpRequest req, HttpResponse res) => Value hdlr);
+    Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
 * port: Integer, specifies the port on which the [http](../../module/ifs/http.md) server listens
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => Value | Object | String, the request handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => void, the request handler
 
 Port 0 asks the operating system for a free port (read it back from
 socket.localPort). hdlr may be a [Handler](Handler.md) [object](object.md), an array of handlers (a [Chain](Chain.md)), a
-handler function `(req, res) => ...`, a routing map or a [path](../../module/ifs/path.md)/address string; see
+handler function `(req, res) => void`, a routing map or a [path](../../module/ifs/path.md)/address string; see
 the class documentation for the contract. start() begins serving after the
 constructor bound the port; listen() is not needed and start() after listen() throws
 error 20009.
@@ -170,13 +169,13 @@ error 20009.
 ```JavaScript
 new HttpServer(String addr,
     Integer port,
-    Function(HttpRequest req, HttpResponse res) => Value hdlr);
+    Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
 * addr: String, the listening address; "" listens on all local addresses
 * port: Integer, specifies the port on which the [http](../../module/ifs/http.md) server listens
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => Value | Object | String, the request handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => void, the request handler
 
 addr is the local address to bind: "" or "0.0.0.0" listens on every IPv4 interface,
 "::" on every IPv6 interface and a literal such as "127.0.0.1" or "::1" on one
@@ -188,12 +187,12 @@ same as the other constructors; see the class documentation.
 
 ```JavaScript
 new HttpServer(String addr,
-    Function(HttpRequest req, HttpResponse res) => Value hdlr);
+    Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
 * addr: String, the listening address, optionally with a :port suffix
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => Value | Object | String, the request handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => void, the request handler
 
 When addr contains a port (for example "127.0.0.1:8080") the server binds it
 immediately; otherwise the address is stored and listen() must be called. The
@@ -204,11 +203,11 @@ class documentation.
 **Creates an HTTP server without binding a port; listen() must be called to start**
 
 ```JavaScript
-new HttpServer(Function(HttpRequest req, HttpResponse res) => Value hdlr);
+new HttpServer(Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => Value | Object | String, the request handler
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => void, the request handler
 
 The handler is stored and the listener is created; call listen(port, addr) to bind
 and begin serving. This is the form [http.createServer](../../module/ifs/http.md#createServer)() uses. Do not call start()
@@ -371,20 +370,18 @@ Integer HttpServer.maxHeadersCount;
 ```
 
 Applied when each request is parsed; a request with more header lines is answered
-with 400 and the connection is closed. A negative value throws a RangeError (20006).
-Node.js has [http.Server](../../module/ifs/http.md#Server).maxHeadersCount for the same purpose.
+with 431 and the connection is closed. A negative value throws a RangeError (20006).
 
 --------------------------
 ### maxHeaderSize
-**Integer, Queries and sets the maximum length of one header line in bytes, default 8192**
+**Integer, Queries and sets the maximum length of the header block in bytes, default 8192**
 
 ```JavaScript
 Integer HttpServer.maxHeaderSize;
 ```
 
-A longer line makes the parser fail and the request is answered with 400; a negative
-value throws a RangeError (20006). Node.js uses the [process](../../module/ifs/process.md)-wide
---max-[http](../../module/ifs/http.md)-header-size option instead.
+A larger header block makes the parser fail and the request is answered with 431; a
+negative value throws a RangeError (20006).
 
 --------------------------
 ### maxBodySize
@@ -395,8 +392,7 @@ Integer HttpServer.maxBodySize;
 ```
 
 A Content-Length or chunked body larger than this is rejected while parsing and the
-request is answered with 400; -1 disables the limit and 0 refuses every body. Node.js
-has no built-in body limit.
+request is answered with 413; -1 disables the limit and 0 refuses every body.
 
 --------------------------
 ### enableEncoding
@@ -406,11 +402,12 @@ has no built-in body limit.
 Boolean HttpServer.enableEncoding;
 ```
 
-When on, a reply larger than 128 bytes and smaller than 64 MB is compressed with
-gzip or deflate when the client sent a matching Accept-Encoding and the
-Content-Type is text/* or a known compressible type; the handler adds
-Content-Encoding and replaces the body with the compressed one. An existing
-Content-Encoding disables it. Node.js has no automatic compression.
+When on, a reply between 1 KB and 1 MB is compressed with gzip or deflate
+when the client sent a matching Accept-Encoding and the Content-Type is
+text/* or a known compressible type; the handler adds Content-Encoding
+and Vary: Accept-Encoding and replaces the body with the compressed one.
+An existing Content-Encoding disables it, and a 206 response is never
+compressed.
 
 --------------------------
 ### serverName
@@ -421,7 +418,7 @@ String HttpServer.serverName;
 ```
 
 Written when the handler did not set a Server header itself; an empty value writes
-an empty header. Node.js does not add a Server header.
+an empty header.
 
 Example — replace the default server name:
 
@@ -452,7 +449,6 @@ readonly Socket HttpServer.socket;
 The underlying listening [Socket](Socket.md) exposes the bound family/localAddress/localPort; it is useful
 for diagnostics, but do not call accept on it because the server owns the accept loop. It
 throws when the server was created by the handler-only constructor and is not bound yet.
-Node.js hides the listening handle.
 
 --------------------------
 ### timeout
@@ -485,20 +481,25 @@ the accepted forms). The getter returns the last assigned [object](object.md).
 **Enables automatic CORS handling, including preflight requests**
 
 ```JavaScript
-HttpServer.enableCrossOrigin(String allowHeaders = "Content-Type");
+HttpServer.enableCrossOrigin(String allowHeaders = "Content-Type",
+    Object options = {});
 ```
 
 Parameters:
 * allowHeaders: String, specifies the accepted [http](../../module/ifs/http.md) header fields
+* options: Object, CORS options: origins (String or String[]) and credentials (Boolean, default false)
 
-Turns on the embedded handler's CORS mode: requests carrying an Origin header get
-Access-Control-Allow-Credentials: true and Access-Control-Allow-Origin echoing the
-origin, and an OPTIONS preflight is answered directly (200) with
-Access-Control-Allow-Methods: *, Access-Control-Allow-[Headers](Headers.md) set to allowHeaders
-and Access-Control-Max-Age: 1728000, without invoking the handler. Node.js has no
-built-in CORS support.
+Turns on the embedded handler's CORS mode. Requests carrying an Origin header are
+matched against options.origins (a string or array; `*` matches any; omitted means
+reflect any origin for compatibility) and, when allowed, receive
+Access-Control-Allow-Origin plus Vary: Origin. Access-Control-Allow-Credentials is
+sent only when options.credentials is true. An OPTIONS preflight is answered directly
+(200) with Access-Control-Allow-Methods echoing Access-Control-Request-Method (or
+`*` when absent), Access-Control-Allow-[Headers](Headers.md) set to allowHeaders and
+Access-Control-Max-Age: 1728000, without invoking the handler. A disallowed origin
+receives no CORS headers.
 
-Example — answer a preflight:
+Example — answer a preflight for a trusted origin:
 
 ```JavaScript
 const http = require('http');
@@ -506,17 +507,21 @@ const http = require('http');
 const server = new http.Server(0, (req) => {
     req.response.write('cors');
 });
-server.enableCrossOrigin('X-Custom');
+server.enableCrossOrigin('X-Custom', {
+    origins: ['http://example.com']
+});
 server.start();
 const port = server.socket.localPort;
 
 const res = http.requestSync('OPTIONS', 'http://127.0.0.1:' + port + '/', {
     headers: {
-        Origin: 'http://example.com'
+        Origin: 'http://example.com',
+        'Access-Control-Request-Method': 'POST'
     }
 });
 console.log(res.statusCode); // 200
 console.log(res.firstHeader('Access-Control-Allow-Origin')); // http://example.com
+console.log(res.firstHeader('Access-Control-Allow-Methods')); // POST
 console.log(res.firstHeader('Access-Control-Allow-Headers')); // X-Custom
 
 server.stop();
@@ -527,8 +532,11 @@ server.stop();
 **Starts the current server**
 
 ```JavaScript
-HttpServer.start();
+TcpServer HttpServer.start();
 ```
+
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
 
 Begins the accept loop and emits 'listening'. The server must already be bound: the
 constructors with a port/address bind in the constructor while the handler-only form needs
@@ -540,7 +548,7 @@ error. Each accepted client is passed to the 'connection' listeners and then to 
 **Binds the address and port and starts listening for connections**
 
 ```JavaScript
-HttpServer.listen(Integer port,
+TcpServer HttpServer.listen(Integer port,
     String addr = "",
     Integer backlog = -1) async;
 ```
@@ -550,33 +558,41 @@ Parameters:
 * addr: String, specifies the TCP server listening address; "" means listening on all local addresses
 * backlog: Integer, specifies the maximum length of the connection queue, -1 means using the system default
 
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
+
  Binds and starts the accept loop in one call, emitting 'listening'. Port 0 asks the operating
  system for an ephemeral port, read it from address(). backlog -1 passes the system default to
  the operating system. A second listen on the same server throws ERR_SERVER_ALREADY_LISTEN,
- and a failed bind (for example EADDRINUSE) carries syscall 'listen' like Node.js.
+ and a failed bind (for example EADDRINUSE) carries syscall 'listen'.
 
 --------------------------
 ### stop
 **Closes the socket and aborts the running server**
 
 ```JavaScript
-HttpServer.stop() async;
+TcpServer HttpServer.stop() async;
 ```
+
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
 
 Closes the listening socket and emits 'close' immediately; the accepted connections are not
 closed and keep running in their handler fibers (the handler owns them). Stopping a server
-that was never bound is a no-op. Node.js server.close() instead waits for the active
-connections to end before emitting 'close'.
+that was never bound is a no-op.
 
 --------------------------
 ### close
 **Closes the socket and aborts the running server; an alias of stop()**
 
 ```JavaScript
-HttpServer.close() async;
+TcpServer HttpServer.close() async;
 ```
 
-Identical to stop(), provided for the Node.js naming; both are awaitable.
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
+
+Identical to stop(); both are awaitable.
 
 --------------------------
 ### address
@@ -592,8 +608,7 @@ Returns:
 The result has the shape { address, family, port }, where family is 'IPv4' or 'IPv6' and port
 is the real port after listen(0). For a unix socket or Windows pipe the address is the bound
 [path](../../module/ifs/path.md) while family/port are placeholders ('IPv4'/0). The method throws before the server is
-bound (number 20009); Node.js returns null instead and returns the [path](../../module/ifs/path.md) string for pipe
-servers.
+bound (number 20009).
 
 Example — discovering the port assigned to listen(0):
 
@@ -634,11 +649,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object HttpServer.on(Object map);
+Object HttpServer.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -678,22 +693,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object HttpServer.addListener(Object map);
+Object HttpServer.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -778,11 +793,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object HttpServer.prependListener(Object map);
+Object HttpServer.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -815,11 +830,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object HttpServer.once(Object map);
+Object HttpServer.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -850,11 +865,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object HttpServer.prependOnceListener(Object map);
+Object HttpServer.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -916,11 +931,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object HttpServer.off(Object map);
+Object HttpServer.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -945,7 +960,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -960,22 +975,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object HttpServer.removeListener(Object map);
+Object HttpServer.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -1029,8 +1044,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -1052,32 +1066,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-HttpServer.setMaxListeners(Integer n);
+EventEmitter HttpServer.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer HttpServer.getMaxListeners();
+Integer HttpServer.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -1189,7 +1228,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit
@@ -1275,8 +1314,7 @@ event HttpServer.listening();
 ```
 
 Emitted synchronously by start()/listen(), after the socket is listening and before the first
-accept; observe it with on('listening') or the onlistening shorthand. Node.js emits
-'listening' asynchronously once the bind completes.
+accept; observe it with on('listening') or the onlistening shorthand.
 
 --------------------------
 ### connection
@@ -1290,8 +1328,7 @@ Parameters:
 * socket: [Socket](Socket.md), the newly established [Socket](Socket.md) connection [object](object.md)
 
 Emitted before the handler is invoked for the same [Socket](Socket.md), on the accepting fiber; a long
-listener delays further accepts, so offload work to the handler or to a new fiber. Node.js
-emits 'connection' with its socket in the same way.
+listener delays further accepts, so offload work to the handler or to a new fiber.
 
 --------------------------
 ### error
@@ -1304,8 +1341,7 @@ event HttpServer.error(String msg);
 Parameters:
 * msg: String, the error message
 
-Emitted for accept-loop failures with a plain message string, not with an Error [object](object.md) as in
-Node.js. An exception thrown by the handler does not emit this event: it is logged and the
+Emitted for accept-loop failures with a plain message string, not with an Error [object](object.md). An exception thrown by the handler does not emit this event: it is logged and the
 connection is closed.
 
 --------------------------
@@ -1317,6 +1353,5 @@ event HttpServer.close();
 ```
 
 Emitted by stop()/close() immediately after the listening socket is closed, even when
-connections are still open. Node.js emits 'close' only after the server has stopped
-accepting and all connections have ended.
+connections are still open.
 

@@ -4,8 +4,8 @@ RTCDataChannel is one bidirectional data channel of an [RTCPeerConnection](RTCPe
 A channel carries text and binary messages between the two peers of a session. The application
 obtains it by creating it locally with `RTCPeerConnection.createDataChannel` or from the
 `datachannel` event when the peer creates one; it cannot be constructed directly
-(`new RTCDataChannel()` throws a TypeError). A channel has no `readyState` member: the `open`,
-`message` and `close` events are the observable states of its life cycle.
+(`new RTCDataChannel()` throws a TypeError). `readyState` reports the state of the channel and
+the `open`, `message` and `close` events announce its transitions.
 
 Concepts:
 
@@ -18,11 +18,12 @@ Concepts:
   travels as binary; the receiver gets a string or a [Buffer](Buffer.md) in `ev.data` respectively, so binary
   payloads stay binary and are not re-encoded.
 - **Buffering**: `send` queues the message and returns immediately; `bufferedAmount` reports the
-  bytes still queued. The `bufferedamountlow` event exists but fibjs has no threshold setter, so
-  the application cannot request it at a chosen queue level.
+  bytes still queued and `bufferedAmountLowThreshold` sets the queue level at which the
+  `bufferedamountlow` event is emitted.
 - **Life cycle**: a channel exists before the transport is ready, opens only after ICE and DTLS
   complete, and closes by `close()`, by the peer, or by closing the connection. Sending outside
-  the open state throws 20024, and the `close` event reports either side closing.
+  the open state throws ERR_INVALID_STATE, and the `close` event reports either side closing;
+  `readyState` reports the same states as a value.
 
 Obtained from:
 - `[RTCPeerConnection](RTCPeerConnection.md)#createDataChannel` — the local side creates the channel;
@@ -157,8 +158,9 @@ pc1.createOffer()
 
 Notes:
 
-- The channel does not expose the creation options back: there is no `readyState`, `binaryType`,
-  `ordered`, `maxPacketLifeTime`, `maxRetransmits` or `negotiated` member.
+- The channel exposes the creation options back through `ordered`, `maxPacketLifeTime`,
+  `maxRetransmits` and `negotiated`; there is no `binaryType`, because a fibjs `Buffer` is a real
+  `Uint8Array`, so received binary data is already usable as an ArrayBuffer view.
 
 ## Inheritance
 ```dot
@@ -167,7 +169,7 @@ digraph {
 
     object [tooltip="object", URL="object.md", label="{object|toString()\ltoJSON()\l}"];
     EventEmitter [tooltip="EventEmitter", URL="EventEmitter.md", label="{EventEmitter|new EventEmitter()\l|EventEmitter\l|addAbortListener()\lonce()\lon()\l|defaultMaxListeners\l|on()\laddListener()\laddEventListener()\lprependListener()\lonce()\lprependOnceListener()\loff()\lremoveListener()\lremoveEventListener()\lremoveAllListeners()\lsetMaxListeners()\lgetMaxListeners()\llisteners()\lrawListeners()\llistenerCount()\leventNames()\lemit()\l}"];
-    RTCDataChannel [tooltip="RTCDataChannel", fillcolor="lightgray", id="me", label="{RTCDataChannel|id\llabel\lprotocol\lbufferedAmount\l|send()\lclose()\l|event open\levent message\levent close\levent error\levent bufferedamountlow\l}"];
+    RTCDataChannel [tooltip="RTCDataChannel", fillcolor="lightgray", id="me", label="{RTCDataChannel|id\llabel\lprotocol\lbufferedAmount\lbufferedAmountLowThreshold\lreadyState\lordered\lmaxPacketLifeTime\lmaxRetransmits\lnegotiated\l|send()\lclose()\l|event open\levent message\levent close\levent error\levent bufferedamountlow\l}"];
 
     object -> EventEmitter [dir=back];
     EventEmitter -> RTCDataChannel [dir=back];
@@ -332,7 +334,8 @@ readonly Integer RTCDataChannel.id;
 
 Returns the SCTP stream id between 0 and 65534, or 65535 while no id has been assigned, that
 is before the channel is negotiated; a channel created with an explicit `id` option reports
-it immediately. See the `id` option of `RTCPeerConnection.createDataChannel`.
+it immediately. The id is the same on both peers, which makes it usable for out-of-band
+signaling. See the `id` option of `RTCPeerConnection.createDataChannel`.
 
 --------------------------
 ### label
@@ -366,9 +369,77 @@ readonly Number RTCDataChannel.bufferedAmount;
 ```
 
 Reports the size in bytes of the send queue of the channel: it grows while messages wait for
-the transport and returns to 0 when everything has been handed over. fibjs exposes no
-`bufferedAmountLowThreshold`, so the `bufferedamountlow` event fires only at the internal
-threshold of the library.
+the transport and returns to 0 when everything has been handed over. `send` returns as soon
+as the message is queued, so this is the way to apply backpressure: wait for it to fall below
+`bufferedAmountLowThreshold` (or for the `bufferedamountlow` event) before sending more.
+
+--------------------------
+### bufferedAmountLowThreshold
+**Number, gets the send queue level considered low by the bufferedamountlow event**
+
+```JavaScript
+Number RTCDataChannel.bufferedAmountLowThreshold;
+```
+
+The threshold in bytes of `bufferedAmount` at or below which the `bufferedamountlow` event
+is emitted; it defaults to 0, which means the event fires when the queue fully drains. Set a
+positive value to be notified while the queue still holds data, then send more when it fires.
+
+--------------------------
+### readyState
+**String, gets the state of the channel**
+
+```JavaScript
+readonly String RTCDataChannel.readyState;
+```
+
+Returns `connecting` while the transport is not ready, `open` once the channel can carry
+messages and `closed` after it was closed by either side. The standard `closing` state is
+never reported because the underlying library closes the channel in one step.
+
+--------------------------
+### ordered
+**Boolean, reports whether the channel guarantees in-order delivery**
+
+```JavaScript
+readonly Boolean RTCDataChannel.ordered;
+```
+
+True by default; false when the channel was created with `ordered: false`, which allows
+out-of-order delivery and lowers latency.
+
+--------------------------
+### maxPacketLifeTime
+**Integer, gets the retransmission time limit of a message in milliseconds**
+
+```JavaScript
+readonly Integer RTCDataChannel.maxPacketLifeTime;
+```
+
+Returns the `maxPacketLifeTime` the channel was created with, or null when no limit is set
+and messages are retransmitted until they arrive.
+
+--------------------------
+### maxRetransmits
+**Integer, gets the retransmission limit of a message**
+
+```JavaScript
+readonly Integer RTCDataChannel.maxRetransmits;
+```
+
+Returns the `maxRetransmits` the channel was created with, or null when retransmission is
+unlimited.
+
+--------------------------
+### negotiated
+**Boolean, reports whether the channel was created without in-band negotiation**
+
+```JavaScript
+readonly Boolean RTCDataChannel.negotiated;
+```
+
+True when the channel was created with `negotiated: true`; the peer then creates the same
+channel with the same id instead of receiving a `datachannel` event.
 
 ## Methods
         
@@ -385,8 +456,8 @@ Parameters:
 A `Buffer` is sent as binary data and a `String` is encoded as utf8 and sent as text data;
 the peer receives the same kind in the `data` property of the `message` event. The message is
 queued on the channel and the call returns immediately; `bufferedAmount` reports how much is
-still queued. Sending before the channel is open throws 20024 (`DataChannel not open`),
-sending after it is closed throws 20024 (`DataChannel is closed`), and an argument of any
+still queued. Sending before the channel is open throws ERR_INVALID_STATE (`DataChannel not open`),
+sending after it is closed throws ERR_INVALID_STATE (`DataChannel is closed`), and an argument of any
 other type throws 20005.
 
 Example — walk the states of a fresh channel:
@@ -422,7 +493,7 @@ RTCDataChannel.close();
 ```
 
 Closes the channel in both directions: data already queued may still be delivered, the peer
-sees its `close` event and afterwards `send` throws 20024. Closing an already closed channel
+sees its `close` event and afterwards `send` throws ERR_INVALID_STATE. Closing an already closed channel
 is a no-op, and closing a channel does not close its connection or the other channels.
 
 --------------------------
@@ -450,11 +521,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object RTCDataChannel.on(Object map);
+Object RTCDataChannel.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -494,22 +565,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object RTCDataChannel.addListener(Object map);
+Object RTCDataChannel.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -594,11 +665,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object RTCDataChannel.prependListener(Object map);
+Object RTCDataChannel.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -631,11 +702,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object RTCDataChannel.once(Object map);
+Object RTCDataChannel.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -666,11 +737,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object RTCDataChannel.prependOnceListener(Object map);
+Object RTCDataChannel.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -732,11 +803,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object RTCDataChannel.off(Object map);
+Object RTCDataChannel.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -761,7 +832,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -776,22 +847,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object RTCDataChannel.removeListener(Object map);
+Object RTCDataChannel.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -845,8 +916,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -868,32 +938,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-RTCDataChannel.setMaxListeners(Integer n);
+EventEmitter RTCDataChannel.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer RTCDataChannel.getMaxListeners();
+Integer RTCDataChannel.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -1005,7 +1100,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit
@@ -1118,7 +1213,7 @@ event RTCDataChannel.close();
 ```
 
 Fired when the channel is closed, whether by the local `close()` call or by the peer. The
-event carries no payload; after it, `send` throws 20024.
+event carries no payload; after it, `send` throws ERR_INVALID_STATE.
 
 --------------------------
 ### error
@@ -1137,13 +1232,13 @@ DOMException as in the standard.
 
 --------------------------
 ### bufferedamountlow
-**channel buffered amount low event, emitted when the queue falls below the threshold**
+**channel buffered amount low event, emitted when the queue falls to the threshold**
 
 ```JavaScript
 event RTCDataChannel.bufferedamountlow();
 ```
 
-Fired when the send queue of the channel falls below the internal threshold of the library.
-fibjs has no `bufferedAmountLowThreshold` setter, so the event cannot be requested at a
-chosen queue level and is rarely observed in practice; it carries no payload.
+Fired when `bufferedAmount` falls to or below `bufferedAmountLowThreshold` (0 by default,
+which means the queue drained). Use it to resume sending after applying backpressure; it
+carries no payload.
 

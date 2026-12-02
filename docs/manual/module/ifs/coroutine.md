@@ -50,7 +50,7 @@ and deep recursion inside a fiber throws `RangeError`; start a new fiber when a 
 more room.
 - **Process lifetime**: a queued or suspended fiber keeps the [process](process.md) alive, so a fiber blocked
 on a lock, a condition or an [Event](../../object/ifs/Event.md) that is never set prevents the script from exiting.
-- **Node.js comparison**: Node.js has no fibers. The closest equivalents are the event loop with
+- **Model**: the closest equivalents elsewhere are the event loop with
 promises (one logical thread per isolate, but every suspension point must be written as a
 callback or an `await`) and `worker_threads` (real threads with message passing). `Atomics.wait`
 blocks an OS thread, while `sleep` blocks a single fiber.
@@ -525,8 +525,7 @@ The runtime caches the fibers whose jobs have finished and reuses them for the n
 of creating an OS-level fiber each time. A larger pool absorbs bursts of short jobs, such as
 server request handlers, at the cost of idle stacks; a smaller pool lowers the memory watermark
 but makes new jobs allocate a fiber. The value is a [process](process.md)-wide setting (each isolate applies
-it to its own pool) and is not validated, so keep it non-negative. It is a fibjs extension
-with no Node.js equivalent.
+it to its own pool) and is not validated, so keep it non-negative. It is an extension.
 
 --------------------------
 ### vmid

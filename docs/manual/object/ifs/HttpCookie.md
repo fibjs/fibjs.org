@@ -23,8 +23,7 @@ date; parse decodes the percent-[encoding](../../module/ifs/encoding.md) so it r
 keeps the header bytes unchanged as required by RFC 6265 for Set-Cookie values.
 - **Limits**: the [object](object.md) models only name, value, domain, [path](../../module/ifs/path.md), expires, secure and httpOnly.
 SameSite and Max-Age are not supported: parse ignores them and toString never writes them.
-Node.js has no Cookie class; the same fields appear in the Set-Cookie header and in
-userland cookie packages.
+The same fields appear in the Set-Cookie header, and cookie packages parse it from there.
 
 Obtained from:
 - `new [http.Cookie](../../module/ifs/http.md#Cookie)(name, value, options)` — build a cookie from scratch;
@@ -261,7 +260,7 @@ The name and value are decoded with the URL rules, so `%20` becomes a space whil
 `+` stays a `+`; this matches the [encoding](../../module/ifs/encoding.md) that toString performs and keeps the two
 round-tripping. The attributes expires, domain, [path](../../module/ifs/path.md), secure and HttpOnly are read;
 any other attribute, including Max-Age and SameSite, is ignored. A header without a
-name or without `=` throws `HttpCookie: bad cookie format.` (20024). Parsing into an
+name or without `=` throws `HttpCookie: bad cookie format.` (ERR_INVALID_STATE). Parsing into an
 existing [object](object.md) only overwrites the fields present in the header, so use parseRaw for
 a remote Set-Cookie value whose %XX sequences must stay as written.
 

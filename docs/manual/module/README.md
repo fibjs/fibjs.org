@@ -5,12 +5,13 @@
   - [coroutine](ifs/coroutine.md) - The fiber runtime: fiber creation and scheduling, parallel execution and fiber-level
   - [global](ifs/global.md) - The global object, the base object that every script and module can access directly
   - [gui](ifs/gui.md) - Desktop GUI: browser-backed windows, native menus, tray icons and modal dialogs
-  - [module](ifs/module.md) - The module module exposes Node.js-compatible helpers about the module system itself
+  - [module](ifs/module.md) - The module module exposes helpers about the module system itself
   - [os](ifs/os.md) - The os module reports the operating system the process runs on: platform and kernel identity, CPU and memory resources, user and network information, plus fibjs time helpers
   - [process](ifs/process.md) - The process module describes and controls the current fibjs process: its arguments and environment, working directory, resources, exit and standard streams; useful for command line tools, service entry points and diagnostics
   - [timers](ifs/timers.md) - The timers module schedules callbacks: a one-time or repeated delay, an immediate callback and a function call with a timeout limit; useful for delayed tasks, periodic polling, letting other work run and protecting against blocking code
   - [tty](ifs/tty.md) - Detects terminals and wraps the process standard streams in TTY stream classes
   - [vm](ifs/vm.md) - The vm module runs JavaScript source text in the current context or in a fresh, isolated context and exposes the SandBox module registry; use it to evaluate generated code, reuse a compiled script and keep evaluated code away from host globals
+  - [wasi](ifs/wasi.md) - The wasi module exposes the WebAssembly System Interface (WASI) preview1 host to wasm modules
   - [worker_threads](ifs/worker_threads.md) - The worker_threads module runs JavaScript in real OS threads, one isolate per Worker, and exchanges structured-clone messages with them
 * File System
   - [fs](ifs/fs.md) - The fs module provides file system operations: reading and writing files and directories, creating and removing them, changing permissions, querying status, resolving paths and watching files; useful for file management, logging and persisted configuration
@@ -20,7 +21,7 @@
   - [path_win32](ifs/path_win32.md) - The win32 rule set of the path module: it processes Windows paths on every platform
 * Network
   - [dgram](ifs/dgram.md) - The dgram module provides UDP datagram sockets: create a socket, bind it to a local port, send datagrams to a destination and receive each datagram as one message; useful for discovery and telemetry protocols, broadcast and multicast delivery and any service where message boundaries matter
-  - [dns](ifs/dns.md) - The dns module resolves host names to IP addresses: query the first address of a name or all of its addresses, restricted to an address family when needed; useful for connection targets, service discovery and address checks
+  - [dns](ifs/dns.md) - Resolves host names through the system resolver and through DNS servers
   - [http](ifs/http.md) - The http module provides HTTP client and server capabilities: creating HTTP/HTTPS servers, sending requests, handling requests and responses, cookies, proxies and compression
   - [http2](ifs/http2.md) - the http2 module provides HTTP/2 client and server capabilities
   - [mime](ifs/mime.md) - The mime module maps file names and extensions to MIME types and manages a process-wide extension registry
@@ -40,7 +41,7 @@
   - [json](ifs/json.md) - The json module serializes JavaScript values to and from JSON text
   - [multibase](ifs/multibase.md) - The multibase module encodes binary data as a self-describing string carrying its codec
   - [msgpack](ifs/msgpack.md) - The msgpack module serializes values to the MessagePack binary format and back
-  - [string_decoder](ifs/string_decoder.md) - Node.js-compatible alias module whose single export is the StringDecoder class
+  - [string_decoder](ifs/string_decoder.md) - Alias module whose single export is the StringDecoder class
 * Crypto
   - [crypto](ifs/crypto.md) - The `crypto` module is the built-in cryptography module of fibjs. It provides
   - [subtle](ifs/subtle.md) - Promise-based Web Crypto operations: digests, keys, signatures and ECDH agreement
@@ -51,7 +52,7 @@
 * Test
   - [assert](ifs/assert.md) - The assert module provides the legacy comparison-mode assertion functions used to
   - [performance](ifs/performance.md) - Provides the performance timeline API: a monotonic clock plus named marks and measures for measuring and instrumenting application timings
-  - [perf_hooks](ifs/perf_hooks.md) - Node.js compatibility entry point that exposes the performance measurement API
+  - [perf_hooks](ifs/perf_hooks.md) - Compatibility entry point that exposes the performance measurement API
   - [v8](ifs/v8.md) - V8 runtime introspection: heap statistics, heap snapshots and value serialization
   - [test](ifs/test.md) - The test module is fibjs's built-in test framework: it provides the describe/it style
   - [test_suite](ifs/test_suite.md) - The test_suite module defines the nested suites of the test framework: a suite
@@ -69,11 +70,12 @@
   - [crypto_constants](ifs/crypto_constants.md) - The crypto_constants module defines the RSA padding modes and PSS salt lengths
   - [zlib_constants](ifs/zlib_constants.md) - The zlib_constants module enumerates the constants of the zlib library bundled
 * [assert_strict](ifs/assert_strict.md) - The assert_strict module provides the strict comparison-mode assertion functions;
-* [async_hooks](ifs/async_hooks.md) - The async_hooks module exposes the Node.js compatible classes for tracking asynchronous context: AsyncLocalStorage and AsyncResource
+* [async_hooks](ifs/async_hooks.md) - The async_hooks module exposes the classes for tracking asynchronous context: AsyncLocalStorage and AsyncResource
 * [http2_constants](ifs/http2_constants.md) - The http2_constants module collects the HTTP/2 protocol constants used by the http2
 * [os_constants](ifs/os_constants.md) - The constant object of the os module: the errno, signal, priority and dlopen tables
 * [os_constants_dlopen](ifs/os_constants_dlopen.md) - The dlopen table of os.constants: the dynamic loader flags accepted by
 * [os_constants_errno](ifs/os_constants_errno.md) - The errno table of os.constants: the POSIX error codes of the running platform
 * [os_constants_priority](ifs/os_constants_priority.md) - The priority table of os.constants: the process scheduling levels of libuv
 * [os_constants_signals](ifs/os_constants_signals.md) - The signals table of os.constants: the signal numbers of the running platform
+* [semver](ifs/semver.md) - Semantic Versioning 2.0.0 parsing, comparison and range matching
 * [sse](ifs/sse.md) - The sse module is the server side of the Server-Sent Events protocol: it upgrades an HTTP request into a text/event-stream response and pushes events to EventSource clients

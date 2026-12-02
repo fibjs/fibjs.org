@@ -39,7 +39,7 @@ Concepts:
   ArrayBuffer or a string (read as utf8). digest, sign and deriveBits resolve to an
   ArrayBuffer, JWK exports to a plain [object](../../object/ifs/object.md); the [subtle](subtle.md) methods return promises and fibjs
   also generates blocking `...Sync` aliases such as `subtle.digestSync`.
-- **Node.js and browser differences**: there is no separate [global](global.md) `webcrypto` or `subtle`
+- **Environment notes**: there is no separate [global](global.md) `webcrypto` or `subtle`
   and no secure-context requirement as in browsers; the [CryptoKey](../../object/ifs/CryptoKey.md) class is also available
   as the [global](global.md) `CryptoKey`.
 

@@ -23,10 +23,8 @@ Concepts:
   clearSNIContexts all of them. These methods are server-side only.
 - **Sessions**: sessionTimeout is the server-side session lifetime in seconds (default 7200).
   fibjs keeps no session [object](object.md), so no session can be inspected or reused by hand.
-- **Node.js differences**: Node.js documents SecureContext only as the value returned by
-  [tls.createSecureContext](../../module/ifs/tls.md#createSecureContext) with a `context` property, while fibjs exposes the effective ca, key,
-  cert and flag getters plus the SNI table methods; Node.js configures SNI through
-  server.addContext()/SNICallback instead, and its sessionTimeout default is 300.
+- **Shape**: the context exposes the effective ca, key, cert and flag getters plus the SNI
+  table methods (setSNIContext); sessionTimeout defaults to 300.
 
 Obtained from:
 - `tls.createSecureContext(options[, isServer])` — the normal way;
@@ -42,18 +40,18 @@ const crypto = require('crypto');
 const pk = crypto.generateKeyPair('ec', {
     namedCurve: 'secp256r1'
 });
-const cert = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const cert = crypto.generateX509Certificate({
     subject: {
         CN: 'localhost'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'localhost'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 1,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
 
 // PEM strings, Buffers and X509Certificate objects are all accepted
@@ -61,7 +59,7 @@ const ctx = tls.createSecureContext({
     key: Buffer.from(pk.privateKey.export({
         format: 'pem'
     })),
-    cert: cert.pem,
+    cert: cert,
     minVersion: 'TLSv1.2',
     maxVersion: 'TLSv1.3',
     sessionTimeout: 600
@@ -85,18 +83,18 @@ const pk = crypto.generateKeyPair('ec', {
 });
 
 function certFor(cn) {
-    return crypto.createCertificateRequest({
-        key: pk.privateKey,
+    return crypto.generateX509Certificate({
         subject: {
             CN: cn
-        }
-    }).issue({
-        key: pk.privateKey,
-        issuer: {
-            CN: cn
         },
-        validFrom: new Date(Date.now() - 1000),
-        days: 1
+        publicKey: pk.privateKey,
+        serialNumber: 2,
+        notBefore: new Date(Date.now() - 1000),
+        notAfter: new Date(Date.now() + 1 * 86400000),
+        signature: {
+            digest: 'sha256',
+            key: pk.privateKey
+        }
     });
 }
 
@@ -153,9 +151,9 @@ readonly X509Certificate SecureContext.ca;
 ```
 
 An [X509Certificate](X509Certificate.md) chain whose head is the configured ca (a PEM string may hold several
-certificates); a client context without an explicit ca reports the bundled Mozilla root
-store, while a server context without ca reports undefined. Node.js does not document an
-equivalent getter.
+certificates); the remaining certificates are available through issuerCertificate. A
+client context without an explicit ca reports the bundled Mozilla root store, while a
+server context without ca reports undefined.
 
 --------------------------
 ### key
@@ -176,8 +174,9 @@ undefined when the context has no key. The matching certificate is exposed by ce
 readonly X509Certificate SecureContext.cert;
 ```
 
-The leaf [X509Certificate](X509Certificate.md) built from the cert option; walk the intermediates with next(). It
-is undefined when no certificate was configured.
+The leaf [X509Certificate](X509Certificate.md) built from the cert option; the rest of the configured chain
+is available through issuerCertificate. It is undefined when no certificate was
+configured.
 
 --------------------------
 ### maxVersion
@@ -213,7 +212,7 @@ readonly String SecureContext.secureProtocol;
 Normally 'TLS_method'; 'TLS_client_method' or 'TLS_server_method' when a legacy
 secureProtocol selected one. A legacy method that also fixes a version (for example
 'TLSv1_2_method') still reports TLS_method here while minVersion/maxVersion report the fixed
-version. Not part of the documented Node.js SecureContext surface.
+version.
 
 --------------------------
 ### requestCert
@@ -235,9 +234,8 @@ handshake succeeds whatever the peer presents.
 readonly Boolean SecureContext.rejectUnverified;
 ```
 
-Default true. When false, the OpenSSL verify callback accepts every certificate, which is
-the fibjs way to disable certificate verification (Node.js uses rejectUnauthorized: false
-for that purpose).
+Default true. When false, the OpenSSL verify callback accepts every certificate, which
+disables certificate verification.
 
 --------------------------
 ### rejectUnauthorized
@@ -249,8 +247,7 @@ readonly Boolean SecureContext.rejectUnauthorized;
 
 Default true on a client context and false on a server context. On a server, false means a
 client without a certificate is still accepted; on a client this flag does not disable
-verification of the server certificate. Node.js uses rejectUnauthorized to disable
-verification, so the semantics differ.
+verification of the server certificate, so the flags are not interchangeable.
 
 --------------------------
 ### sessionTimeout
@@ -262,7 +259,7 @@ readonly Integer SecureContext.sessionTimeout;
 
 Default 7200. Only meaningful for a server context: it is the OpenSSL session timeout used
 when a session is resumed. fibjs exposes no session [object](object.md), so the value can only be read
-back. Node.js documents a default of 300 for the same option.
+back. The default is 300.
 
 ## Methods
         
@@ -291,31 +288,31 @@ const crypto = require('crypto');
 const pk = crypto.generateKeyPair('ec', {
     namedCurve: 'secp256r1'
 });
-const certA = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const certA = crypto.generateX509Certificate({
     subject: {
         CN: 'a.local'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'a.local'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 3,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
-const certB = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const certB = crypto.generateX509Certificate({
     subject: {
         CN: 'b.local'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'b.local'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 4,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
 
 const ctx = tls.createSecureContext({
@@ -390,18 +387,18 @@ const crypto = require('crypto');
 const pk = crypto.generateKeyPair('ec', {
     namedCurve: 'secp256r1'
 });
-const cert = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const cert = crypto.generateX509Certificate({
     subject: {
         CN: 'localhost'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'localhost'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 5,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
 
 // SNIResolver is called for names that are not in the cache; auto_resolve

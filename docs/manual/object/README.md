@@ -4,6 +4,8 @@
 * [AsyncLocalStorage](ifs/AsyncLocalStorage.md) - AsyncLocalStorage stores a value and makes it available to an asynchronous call chain, similar to thread-local storage; it is used to carry request-scoped data such as a request id, a user or a trace context across callbacks, promises and fibers without passing it as an argument
 * [AsyncResource](ifs/AsyncResource.md) - AsyncResource captures the asynchronous context at construction time so it can be restored later; it is the building block for wrapping callback-based APIs whose callbacks must run in the context of the operation that started them
 * [Blob](ifs/Blob.md) - An immutable container of raw bytes, the Web Blob API of fibjs
+* [BrotliCompress](ifs/BrotliCompress.md) - BrotliCompress is the codec that compresses data to the Brotli stream format
+* [BrotliDecompress](ifs/BrotliDecompress.md) - BrotliDecompress is the codec that decompresses Brotli streams
 * [Buffer](ifs/Buffer.md) - Fixed-length binary data buffer used by io, hashing, compression and network protocols
 * [BufferedStream](ifs/BufferedStream.md) - A buffered reader over any Stream, with text helpers
 * [CSSStyleDeclaration](ifs/CSSStyleDeclaration.md) - CSSStyleDeclaration is the live view of an element's inline `style` declaration block, obtained from the `style` property of an HTML-mode element
@@ -14,16 +16,17 @@
 * [ConsoleObject](ifs/ConsoleObject.md) - Console-like logger bound to a pair of writable objects
 * [CryptoKey](ifs/CryptoKey.md) - Handle to a Web Crypto key: key material plus algorithm, extractable flag and usages
 * [DOMEvent](ifs/DOMEvent.md) - DOMEvent is the DOM-style event object installed as the global `Event` class: a value
-* [DOMParser](ifs/DOMParser.md) - DOMParser parses an HTML or XML source string into an XmlDocument; the class is a global and Node.js has no equivalent
+* [DOMParser](ifs/DOMParser.md) - DOMParser parses an HTML or XML source string into an XmlDocument; the class is a global
 * [DOMStringMap](ifs/DOMStringMap.md) - DOMStringMap is the live camelCase view of the `data-*` attributes of an element, obtained from the `dataset` property
 * [DOMTokenList](ifs/DOMTokenList.md) - The DOMTokenList object represents a set of space-separated tokens, commonly
 * [DbConnection](ifs/DbConnection.md) - DbConnection is the base class of SQL database connections: it owns one session
-* [Deflate](ifs/Deflate.md) - Deflate is the Node.js compatible codec that compresses data to the zlib format
-* [DeflateRaw](ifs/DeflateRaw.md) - DeflateRaw is the Node.js compatible codec that compresses data to raw deflate
+* [Deflate](ifs/Deflate.md) - Deflate is the codec that compresses data to the zlib format
+* [DeflateRaw](ifs/DeflateRaw.md) - DeflateRaw is the codec that compresses data to raw deflate
 * [DgramSocket](ifs/DgramSocket.md) - A UDP datagram socket: an EventEmitter endpoint that binds a local port, sends one datagram at a time to a destination, and delivers every received datagram through the 'message' event
 * [Digest](ifs/Digest.md) - Streaming message-digest (hash) object, also used for HMAC
 * [Dir](ifs/Dir.md) - Iterator over the entries of one directory, read one entry at a time
 * [DirEntry](ifs/DirEntry.md) - A directory entry: the name and the type of one item inside a directory
+* [DnsResolver](ifs/DnsResolver.md) - An independent DNS resolver with its own c-ares channel
 * [ECDH](ifs/ECDH.md) - Elliptic-curve Diffie-Hellman key-agreement object
 * [Event](ifs/Event.md) - Event is the fiber-level event primitive of the coroutine module: a broadcast gate that
 * [EventEmitter](ifs/EventEmitter.md) - EventEmitter is the observer-pattern base class of the runtime; every class that can
@@ -34,8 +37,8 @@
 * [FileHandle](ifs/FileHandle.md) - An open file descriptor: reads, writes and inspects one open file by position
 * [FileStream](ifs/FileStream.md) - Binary file stream: reads, writes and positions one open file
 * [FormData](ifs/FormData.md) - An ordered collection of form field names and values, inheriting from HttpCollection
-* [Gunzip](ifs/Gunzip.md) - Gunzip is the Node.js compatible codec that decompresses gzip data
-* [Gzip](ifs/Gzip.md) - Gzip is the Node.js compatible codec that compresses data to the gzip container
+* [Gunzip](ifs/Gunzip.md) - Gunzip is the codec that decompresses gzip data
+* [Gzip](ifs/Gzip.md) - Gzip is the codec that compresses data to the gzip container
 * [Handler](ifs/Handler.md) - The message handler contract and the constructor that builds every handler form
 * [Headers](ifs/Headers.md) - The case-insensitive HTTP header collection of the Fetch API, inheriting from
 * [HeapGraphEdge](ifs/HeapGraphEdge.md) - A directed reference between two HeapGraphNode objects
@@ -55,8 +58,8 @@
 * [HttpServer](ifs/HttpServer.md) - The HTTP server object: a TcpServer plus HttpHandler that serves requests by handlers
 * [HttpUploadData](ifs/HttpUploadData.md) - HttpUploadData describes one part of a multipart/form-data upload: its file name, media type, transfer encoding and content stream
 * [HttpsServer](ifs/HttpsServer.md) - The HTTPS server: an HttpServer whose connections are terminated by an embedded TLSServer
-* [Inflate](ifs/Inflate.md) - Inflate is the Node.js compatible codec that decompresses zlib-format data
-* [InflateRaw](ifs/InflateRaw.md) - InflateRaw is the Node.js compatible codec that decompresses raw deflate data
+* [Inflate](ifs/Inflate.md) - Inflate is the codec that decompresses zlib-format data
+* [InflateRaw](ifs/InflateRaw.md) - InflateRaw is the codec that decompresses raw deflate data
 * [Iterator](ifs/Iterator.md) - Iterator is the abstract base class of every fibjs object that yields values one by one
 * [KeyObject](ifs/KeyObject.md) - Opaque handle to symmetric or asymmetric key material
 * [LevelDB](ifs/LevelDB.md) - An embedded key-value store backed by LevelDB and kept in a directory
@@ -76,6 +79,7 @@
 * [PerformanceObserverEntryList](ifs/PerformanceObserverEntryList.md) - The batch of performance entries passed to a PerformanceObserver callback
 * [RTCDataChannel](ifs/RTCDataChannel.md) - RTCDataChannel is one bidirectional data channel of an RTCPeerConnection
 * [RTCIceCandidate](ifs/RTCIceCandidate.md) - RTCIceCandidate holds one ICE candidate of a WebRTC session: a transport address at which a peer can be reached during the connectivity checks
+* [RTCListener](ifs/RTCListener.md) - RTCListener accepts incoming WebRTC Direct connections on one UDP port
 * [RTCPeerConnection](ifs/RTCPeerConnection.md) - RTCPeerConnection manages one WebRTC session: it negotiates the session through descriptions, gathers ICE candidates and hosts the data channels that carry the application data
 * [RTCSessionDescription](ifs/RTCSessionDescription.md) - RTCSessionDescription wraps one session description (SDP) of a WebRTC session
 * [RangeStream](ifs/RangeStream.md) - Range query stream reading object
@@ -112,16 +116,17 @@
 * [Timer](ifs/Timer.md) - Timer is the handle returned by every timer scheduling function; it controls the timer lifecycle: keep-alive, cancellation and state
 * [Tray](ifs/Tray.md) - System tray icon with an optional menu, created by gui.createTray
 * [URLSearchParams](ifs/URLSearchParams.md) - The ordered query-parameter collection of the URL Standard, inheriting from
-* [Unzip](ifs/Unzip.md) - Unzip is the Node.js compatible codec that decompresses gzip or zlib data by
+* [Unzip](ifs/Unzip.md) - Unzip is the codec that decompresses gzip or zlib data by
 * [UrlObject](ifs/UrlObject.md) - URL object implementing the WHATWG URL standard and the legacy URL object at once
 * [Verify](ifs/Verify.md) - Streaming signature verifier
+* [WASIHost](ifs/WASIHost.md) - The WASI preview1 host: binds a WebAssembly instance to the guest system-call ABI
 * [WebSocket](ifs/WebSocket.md) - A WebSocket client and server endpoint, the fibjs implementation of the WebSocket API
 * [WebSocketMessage](ifs/WebSocketMessage.md) - The message object exchanged by WebSocket peers, a Message with frame metadata
 * [WebView](ifs/WebView.md) - WebView object, an embedded browser view owned by a desktop application window
 * [Worker](ifs/Worker.md) - Worker creates a JavaScript child thread and controls it; use it for CPU-bound work that would block the fiber scheduler of the main isolate
 * [X509Certificate](ifs/X509Certificate.md) - A parsed X.509 certificate: reads the subject, issuer, validity, extensions,
 * [X509CertificateRequest](ifs/X509CertificateRequest.md) - An X.509 certificate request (CSR): a subject and a public key signed by the
-* [XMLSerializer](ifs/XMLSerializer.md) - XMLSerializer serializes a DOM node into XML text; the class is a global and Node.js has no equivalent
+* [XMLSerializer](ifs/XMLSerializer.md) - XMLSerializer serializes a DOM node into XML text; the class is a global
 * [XmlAttr](ifs/XmlAttr.md) - The XmlAttr object represents one attribute of an XmlElement: a name, a value
 * [XmlCDATASection](ifs/XmlCDATASection.md) - The XmlCDATASection object represents a CDATA section in a document
 * [XmlCharacterData](ifs/XmlCharacterData.md) - The abstract interface that provides the character-handling members shared by
@@ -136,5 +141,7 @@
 * [XmlProcessingInstruction](ifs/XmlProcessingInstruction.md) - The XmlProcessingInstruction object represents a processing instruction
 * [XmlText](ifs/XmlText.md) - The XmlText object represents a run of plain text in a document
 * [ZipFile](ifs/ZipFile.md) - The ZipFile object gives read and write access to the entries of a single zip archive
-* [ZlibCodec](ifs/ZlibCodec.md) - ZlibCodec is the base class of the Node.js compatible zlib codec classes; build
+* [ZlibCodec](ifs/ZlibCodec.md) - ZlibCodec is the base class of the zlib codec classes; build
+* [ZstdCompress](ifs/ZstdCompress.md) - ZstdCompress is the codec that compresses data to the zstd frame format
+* [ZstdDecompress](ifs/ZstdDecompress.md) - ZstdDecompress is the codec that decompresses zstd frames
 * [object](ifs/object.md) - The base class of every native object and the hooks used to convert one

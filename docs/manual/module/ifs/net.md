@@ -13,8 +13,8 @@ Main capabilities:
 - **IP detection**: `isIP`, `isIPv4` and `isIPv6` classify address literals without any lookup;
 - **Engine control**: `backend` reports the asynchronous engine in use and `use_uv_socket` switches
   the sockets created afterwards between the platform engine and libuv;
-- **Node.js compatibility**: `getDefaultAutoSelectFamily`, `setDefaultAutoSelectFamily` and the
-  attempt-timeout pair exist so that Node.js style consumers can load unmodified, but they only
+- **Compatibility accessors**: `getDefaultAutoSelectFamily`, `setDefaultAutoSelectFamily` and the
+  attempt-timeout pair exist so that existing consumers can load unmodified, but they only
   store values;
 - **Aliases**: `Socket`, `TcpServer`, `Smtp` and `Url` expose the classes of the [module](module.md).
 
@@ -47,18 +47,20 @@ Concepts:
   is full, `send`/`write` waits and eventually fails with the timeout error if one is configured.
   `write` (inherited from [Stream](../../object/ifs/Stream.md)) reports success with a boolean, `send` ([Socket](../../object/ifs/Socket.md)) reports the
   number of bytes queued.
-- **DNS resolution**: the host name is resolved as part of the connection (there is no separate
-  lookup step and no `lookup` option); `resolve`, `ip` and `ipv6` expose the resolver directly and
-  always return a single address.
+- **DNS resolution**: `connect` resolves a host name first and creates the socket with the
+  selected family; a literal address skips the resolver. `family` and `hints` select the result,
+  an unavailable family fails with `ENOTFOUND` and syscall `getaddrinfo`. The default order is
+  IPv4-first until multi-address auto-selection is implemented; `resolve`, `ip` and `ipv6`
+  expose the resolver directly and always return a single address.
 - **Unix sockets and pipes**: a [path](path.md) connection is available through `new [net.Socket](net.md#Socket)([net.AF_UNIX](net.md#AF_UNIX))`,
   the `unix:/[path](path.md)` URL form and the `pipe://./name` Windows form; `AF_UNIX` and `AF_PIPE` have the
   same value.
-- **Node.js differences**: there is no `net.Server` class and no `net.createConnection` alias, use
+- **Names and limits**: there is no `net.Server` class and no `net.createConnection` alias, use
   `TcpServer` and `connect`; a URL string must carry a scheme (`tcp://host:port`, `ssl://host:port`,
   `unix:/[path](path.md)`, `pipe://...`) and a bare [path](path.md) throws a TypeError on the [module](module.md) entry while
-  `Socket.connect([path](path.md))` accepts it; the options [object](../../object/ifs/object.md) of connect only reads `host`, `port` and
-  `timeout` (Node.js supports many more keys); and the auto-select-family accessors only store
-  values, connect never performs family autodetection.
+  `Socket.connect([path](path.md))` accepts it; the options [object](../../object/ifs/object.md) of connect reads `host`, `port`, `timeout`,
+  `family` and `hints`; and the auto-select-family accessors only store values, connect uses one
+  IPv4-first resolved address and does not perform multi-address Happy Eyeballs.
 
 Import:
 
@@ -134,7 +136,7 @@ Notes:
 Socket net.Socket;
 ```
 
-The same class as the [global](global.md) [net.Socket](net.md#Socket) and the Node.js [net.Socket](net.md#Socket); [net.connect](net.md#connect)(...) is the
+The same class as `net.Socket`; `net.connect(...)` is the
 connected-instance factory and the accepted sockets of a [TcpServer](../../object/ifs/TcpServer.md) are Sockets too.
 
 --------------------------
@@ -146,7 +148,7 @@ Smtp net.Smtp;
 ```
 
 SMTP is an application protocol on top of a TCP/TLS connection; [net.openSmtp](net.md#openSmtp)([url](url.md), timeout) is
-the connected-instance factory. Node.js has no built-in SMTP client.
+the connected-instance factory.
 
 --------------------------
 ### TcpServer
@@ -156,7 +158,7 @@ the connected-instance factory. Node.js has no built-in SMTP client.
 TcpServer net.TcpServer;
 ```
 
-The fibjs counterpart of the Node.js net.Server; [net.createServer](net.md#createServer)(...) is the factory form and
+The server class of the [module](module.md); [net.createServer](net.md#createServer)(...) is the factory form and
 a [TcpServer](../../object/ifs/TcpServer.md) may also be created with new [net.TcpServer](net.md#TcpServer)(...).
 
 --------------------------
@@ -167,8 +169,7 @@ a [TcpServer](../../object/ifs/TcpServer.md) may also be created with new [net.T
 UrlObject net.Url;
 ```
 
-The URL parser used by the URL forms of connect. Node.js has no equivalent under net; its URL
-helpers live in the [url](url.md) [module](module.md).
+The URL parser used by the URL forms of connect.
 
 ## Static Methods
         
@@ -176,16 +177,15 @@ helpers live in the [url](url.md) [module](module.md).
 **Queries the network information of the current runtime environment**
 
 ```JavaScript
-static Object net.info();
+static ValueMap net.info();
 ```
 
 Returns:
-* Object, returns the network interface information
+* [ValueMap](../../object/ifs/ValueMap.md), returns the network interface information
 
 The result has one property per interface name holding an array of address entries with the
 same shape as [os.networkInterfaces](os.md#networkInterfaces)(): address, family ('IPv4' or 'IPv6'), mac, internal and
-netmask. The call is synchronous and does not perform any lookup; Node.js exposes the same
-data through [os.networkInterfaces](os.md#networkInterfaces)().
+netmask. The call is synchronous and does not perform any lookup.
 
 --------------------------
 ### resolve
@@ -205,8 +205,7 @@ Returns:
 
 The lookup goes through the system resolver (getaddrinfo) and returns the first address that
 matches the requested family, so a name with both A and AAAA records returns its IPv4 address
-by default. The result is always a single address; there is no all/hints equivalent of the
-Node.js [dns](dns.md) [module](module.md). family must be [net.AF_INET](net.md#AF_INET) (default) or [net.AF_INET6](net.md#AF_INET6), any other value
+by default. The result is always a single address. family must be [net.AF_INET](net.md#AF_INET) (default) or [net.AF_INET6](net.md#AF_INET6), any other value
 throws a TypeError. A name that cannot be resolved fails with an Error carrying syscall
 'getaddrinfo' and a resolver code such as ENOTFOUND, which distinguishes a missing host from a
 local resolver failure. The call yields the current fiber while the resolver works.
@@ -226,7 +225,7 @@ Returns:
 * String, returns the queried ip string
 
 A convenience wrapper of resolve(name, AF_INET); see resolve for the resolver behavior and the
-error shapes. Node.js has no equivalent directly under net, its lookup lives in the [dns](dns.md) [module](module.md).
+error shapes.
 
 --------------------------
 ### ipv6
@@ -251,11 +250,11 @@ required.
 **Creates a [Socket](../../object/ifs/Socket.md) [object](../../object/ifs/object.md) and establishes a connection**
 
 ```JavaScript
-static Stream net.connect(Object options) async;
+static Stream net.connect((String host, Integer port, Integer timeout, Integer family, Integer hints) options) async;
 ```
 
 Parameters:
-* options: Object, specifies the connection options [object](../../object/ifs/object.md)
+* options: (String host, Integer port, Integer timeout, Integer family, Integer hints), specifies the connection options [object](../../object/ifs/object.md)
 
 Returns:
 * [Stream](../../object/ifs/Stream.md), returns the connected [Socket](../../object/ifs/Socket.md) [object](../../object/ifs/object.md)
@@ -268,16 +267,20 @@ returns the connected [Socket](../../object/ifs/Socket.md), or throws. options s
 ({
     "port": 80, // the remote port, required
     "host": "localhost", // the remote address or host name
-    "timeout": 0 // the connect timeout in milliseconds, 0 disables the fibjs timer
+    "timeout": 0, // the connect timeout in milliseconds, 0 disables the fibjs timer
+    "family": 0, // 0 selects from the result, 4 or 6 restricts it
+    "hints": 0 // ADDRCONFIG / ALL / V4MAPPED for the lookup
 })
 ```
 
 With timeout 0 the operating system connect timeout applies, which can be minutes on an
-unroutable address, so pass an explicit value when the peer may be unreachable. Node.js option
-keys such as [path](path.md), family, localAddress, localPort, lookup, signal, keepAlive or noDelay are
-not read; to connect to a unix socket use the [path](path.md) form of [Socket.connect](../../object/ifs/Socket.md#connect) or a unix:/ URL
-through the [module](module.md) entry. A refused or unreachable peer throws an Error with syscall 'connect'
-and a code such as ECONNREFUSED; an expired fibjs timer throws error number 20021.
+unroutable address, so pass an explicit value when the peer may be unreachable. Option
+keys such as [path](path.md), localAddress, localPort, lookup, signal, keepAlive or noDelay are
+not read; `family` (0, 4 or 6) and `hints` select the resolved family, and to connect to a
+unix socket use the [path](path.md) form of [Socket.connect](../../object/ifs/Socket.md#connect) or a unix:/ URL through the [module](module.md) entry. A
+refused or unreachable peer throws an Error with syscall 'connect' and a code such as
+ECONNREFUSED; an unavailable family or a failed lookup throws ENOTFOUND (or the resolver's
+code) with syscall 'getaddrinfo'; an expired fibjs timer throws error number 20021.
 
 --------------------------
 **Establishes a connection and triggers the connect event after the connection is established**
@@ -297,10 +300,11 @@ Returns:
 The non-blocking arity-2 form. `options` may be the options [object](../../object/ifs/object.md) above, the remote port (the
 host defaults to localhost) or the unix socket [path](path.md). The method returns the [Socket](../../object/ifs/Socket.md) immediately
 and the connection continues in the background; connectListener is registered as a once
-'connect' listener whose `this` is the socket. A failure is delivered to the 'error' event as
-an event [object](../../object/ifs/object.md) carrying errno/code, syscall, hostname and args, not as an Error, and no
-exception is thrown; this differs from the blocking form, which throws. See the [Socket](../../object/ifs/Socket.md) class
-for the events of a connected socket.
+'connect' listener whose `this` is the socket. A transport failure is delivered to the 'error'
+event as an event [object](../../object/ifs/object.md) carrying errno/code, syscall, hostname and args, not as an Error; a
+host name that cannot be resolved fails in the calling fiber with ENOTFOUND and syscall
+getaddrinfo before the socket is created. See the [Socket](../../object/ifs/Socket.md) class for the events of a connected
+socket.
 
 --------------------------
 **Creates a [Socket](../../object/ifs/Socket.md) [object](../../object/ifs/object.md) and establishes a TCP connection**
@@ -322,7 +326,7 @@ Returns:
 The blocking port/host/timeout form. host may be an IPv4 or IPv6 literal or a name resolved as
 part of the connection, and timeout is the connect timeout in milliseconds (0 leaves the
 operating system default). The returned [Socket](../../object/ifs/Socket.md) is already connected and ready for send/recv;
-see the options overload for the error behavior and the Node.js differences of the resolution
+see the options overload for the error behavior of the resolution
 step. Equivalent to `new [net.Socket](net.md#Socket)().connect(port, host, timeout)`.
 
 --------------------------
@@ -435,13 +439,13 @@ is not accepted, pass tcp:// or ssl:// explicitly.
 **Creates a TCP server**
 
 ```JavaScript
-static TcpServer net.createServer(Object options,
-    Function(Socket socket) => Value listener);
+static TcpServer net.createServer((String address, Integer port) options,
+    Function(Socket socket) => void listener);
 ```
 
 Parameters:
-* options: Object, the server options [object](../../object/ifs/object.md), which can contain the following properties:
-* listener: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | Function([Socket](../../object/ifs/Socket.md) socket) => Value | Object | String, the connection handler
+* options: (String address, Integer port), the server options [object](../../object/ifs/object.md), which can contain the following properties:
+* listener: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Socket](../../object/ifs/Socket.md) socket) => void, the connection handler
 
 Returns:
 * [TcpServer](../../object/ifs/TcpServer.md), returns the [TcpServer](../../object/ifs/TcpServer.md) [object](../../object/ifs/object.md)
@@ -459,8 +463,7 @@ options supports two bind properties:
 With both properties the server binds address:port immediately and start() begins accepting;
 with address only it binds that address with an OS-assigned port (or a unix [path](path.md) when the
 address is not an IP literal); with neither it only stores the handler and listen() must be
-called. These are bind options, not the socket options of Node.js [net.createServer](net.md#createServer), and Node.js
-always requires listen().
+called. These are bind options; `listen()` is only needed when the constructor did not bind.
 
 listener may be given in any of these forms:
 - a [Handler](../../object/ifs/Handler.md) [object](../../object/ifs/object.md), invoked as it is;
@@ -475,11 +478,11 @@ listener may be given in any of these forms:
 **Creates a TCP server**
 
 ```JavaScript
-static TcpServer net.createServer(Function(Socket socket) => Value listener);
+static TcpServer net.createServer(Function(Socket socket) => void listener);
 ```
 
 Parameters:
-* listener: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | Function([Socket](../../object/ifs/Socket.md) socket) => Value | Object | String, the connection handler
+* listener: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Socket](../../object/ifs/Socket.md) socket) => void, the connection handler
 
 Returns:
 * [TcpServer](../../object/ifs/TcpServer.md), returns a [TcpServer](../../object/ifs/TcpServer.md) [object](../../object/ifs/object.md) not bound to a port; listen() must be called to start it
@@ -501,7 +504,7 @@ Returns:
 
 The name is platform specific: 'IOCP' on win32, 'KQueue' on darwin/freebsd and 'EPoll' on
 linux/android. It reports the platform engine; sockets created while use_uv_socket is true use
-libuv instead. Node.js always uses libuv and has no equivalent accessor.
+libuv instead.
 
 --------------------------
 ### isIP
@@ -520,7 +523,7 @@ Returns:
 IPv4 must be dot-decimal without leading zeroes ('127.000.000.001' returns 0). IPv6 accepts
 compressed and IPv4-mapped forms ('::ffff:127.0.0.1' returns 6). A value that is not a string
 is converted with toString first, so an [object](../../object/ifs/object.md) whose toString yields an address is classified
-exactly like the Node.js behavior. No lookup is performed, a host name returns 0.
+as an address. No lookup is performed, a host name returns 0.
 
 --------------------------
 ### isIPv4
@@ -558,7 +561,7 @@ failure to convert the value returns false instead of throwing.
 
 --------------------------
 ### getDefaultAutoSelectFamily
-**Queries whether [net.connect](net.md#connect) enables automatic address family selection by default, compatible with Node.js >= 18.13**
+**Queries whether [net.connect](net.md#connect) enables automatic address selection by default**
 
 ```JavaScript
 static Boolean net.getDefaultAutoSelectFamily();
@@ -567,13 +570,14 @@ static Boolean net.getDefaultAutoSelectFamily();
 Returns:
 * Boolean, returns the current default value, default is true
 
-Compatibility accessor: fibjs stores the value so Node.js consumers that read it at [module](module.md) load
-(for example playwright-core) work unmodified, but connect never performs family
-autodetection. The companion timeout is getDefaultAutoSelectFamilyAttemptTimeout.
+Compatibility accessor: the value is stored so consumers that read it at [module](module.md) load
+(for example playwright-core) work unmodified, but connect does not perform multi-address
+Happy Eyeballs; it resolves one IPv4-first address. The companion timeout is
+getDefaultAutoSelectFamilyAttemptTimeout.
 
 --------------------------
 ### setDefaultAutoSelectFamily
-**Sets whether [net.connect](net.md#connect) enables automatic address family selection by default, compatible with Node.js >= 18.13**
+**Sets whether [net.connect](net.md#connect) enables automatic address selection by default**
 
 ```JavaScript
 static net.setDefaultAutoSelectFamily(Boolean enabled);
@@ -582,12 +586,13 @@ static net.setDefaultAutoSelectFamily(Boolean enabled);
 Parameters:
 * enabled: Boolean, specifies the default value, which must be a boolean
 
-Stores the value only; it does not change the behavior of connect, which always uses the family
-implied by the host name or the address family of the [Socket](../../object/ifs/Socket.md). The setter returns nothing.
+Stores the value only; it does not enable multi-address Happy Eyeballs. connect resolves one
+address with the IPv4-first order and uses that address; the family can still be restricted
+with the `family` option of connect. The setter returns nothing.
 
 --------------------------
 ### getDefaultAutoSelectFamilyAttemptTimeout
-**Queries the default automatic address family selection timeout, compatible with Node.js >= 18.13**
+**Queries the default automatic address selection timeout**
 
 ```JavaScript
 static Integer net.getDefaultAutoSelectFamilyAttemptTimeout();
@@ -596,12 +601,12 @@ static Integer net.getDefaultAutoSelectFamilyAttemptTimeout();
 Returns:
 * Integer, returns the current default timeout in milliseconds, default is 250
 
-Compatibility accessor for Node.js consumers; see setDefaultAutoSelectFamily. It is only stored
+Compatibility accessor; see setDefaultAutoSelectFamily. It is only stored
 and is never used by connect.
 
 --------------------------
 ### setDefaultAutoSelectFamilyAttemptTimeout
-**Sets the default automatic address family selection timeout, compatible with Node.js >= 18.13**
+**Sets the default automatic address selection timeout**
 
 ```JavaScript
 static net.setDefaultAutoSelectFamilyAttemptTimeout(Integer milliseconds);
@@ -611,8 +616,7 @@ Parameters:
 * milliseconds: Integer, specifies the default timeout in milliseconds, which must be an integer greater than or equal to 10
 
 Values below 10 are rejected with an out-of-range error whose message is
-"setDefaultAutoSelectFamilyAttemptTimeout: milliseconds must be >= 10, got N.", matching the
-Node.js validation. Like the family switch, the value is only stored and never used by connect.
+"setDefaultAutoSelectFamilyAttemptTimeout: milliseconds must be >= 10, got N.". Like the family switch, the value is only stored and never used by connect.
 
 ## Static Properties
         
@@ -625,7 +629,7 @@ static Boolean net.use_uv_socket;
 
 The flag is [process](process.md)-wide and is read when a [Socket](../../object/ifs/Socket.md) [object](../../object/ifs/object.md) is created, so it only affects later
 sockets and existing sockets keep the engine they were created with. Setting it to true routes
-sockets through libuv (a single loop, the backend Node.js uses); leaving it false uses the
+sockets through libuv (a single loop); leaving it false uses the
 platform engine reported by backend(). The backends differ in a few edge cases, for example a
 read on a socket closed by another fiber reports EBADF/EPERM on the platform engine but
 CALL_E_CLOSED_SOCKET on the libuv backend, and some timeouts use different error numbers.

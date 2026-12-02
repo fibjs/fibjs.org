@@ -5,8 +5,7 @@ An HttpResponse carries the status code and message, the live header collection,
 trailer collection and the body. A server handler writes the reply through
 request.response (the same [object](object.md) arrives as the handler's second argument); the client
 functions return an HttpResponse whose body is already readable. The header and body API
-is inherited from [HttpMessage](HttpMessage.md) and [Message](Message.md). Node.js has [http.ServerResponse](../../module/ifs/http.md#ServerResponse) on the server
-side and [http.IncomingMessage](../../module/ifs/http.md#IncomingMessage) for a received response; fibjs uses one class for both.
+is inherited from [HttpMessage](HttpMessage.md) and [Message](Message.md). One class serves both the reply and the received response.
 
 Concepts:
 
@@ -14,8 +13,9 @@ Concepts:
   response; nothing is sent while the handler runs and the whole reply is serialized when
   the handler returns (or when send/sendTo is called explicitly), at which point
   headersSent becomes true. The default is a 200 with an empty body; a plain 200 without
-  Last-Modified or Cache-Control also receives Cache-Control: no-cache, no-store and
-  Expires: -1 from the [http](../../module/ifs/http.md) handler.
+  Last-Modified, Cache-Control or Expires also receives Cache-Control: no-cache, no-store
+  and Expires: Thu, 01 Jan 1970 00:00:00 GMT from the [http](../../module/ifs/http.md) handler. A handler-set Expires
+  (or Cache-Control) suppresses both defaults.
 - **Status**: statusCode and status are the same numeric value, statusMessage and
   statusText are the same reason phrase. An empty statusMessage lets the writer use the
   standard phrase of the code (200 becomes "200 OK"); a custom one is written verbatim
@@ -151,12 +151,12 @@ call.
 
 ```JavaScript
 new HttpResponse(Value body,
-    Object options = {});
+    (Integer status, String statusText, Headers | HeaderMap headers) options = {});
 ```
 
 Parameters:
 * body: Value, the body: string, [Buffer](Buffer.md), [Blob](Blob.md), [FormData](FormData.md), [URLSearchParams](URLSearchParams.md), stream or null
-* options: Object, the options [object](object.md), supporting status, statusText and headers
+* options: (Integer status, String statusText, [Headers](Headers.md)|[HeaderMap](../../object/ifs/HeaderMap.md) headers), the options [object](object.md), supporting status, statusText and headers
 
 body may be null or undefined for no body, a string, [Buffer](Buffer.md), [Blob](Blob.md), [FormData](FormData.md),
 [URLSearchParams](URLSearchParams.md) or a seekable stream; a Content-Type is added when the options do
@@ -173,19 +173,19 @@ objects). options supports status, statusText and headers, where headers may be 
 
 ```JavaScript
 static HttpResponse HttpResponse.json(Value data,
-    Object options = {});
+    (Integer status, String statusText, Headers | HeaderMap headers) options = {});
 ```
 
 Parameters:
 * data: Value, the data to serialize to JSON
-* options: Object, the options [object](object.md), supporting status, statusText and headers
+* options: (Integer status, String statusText, [Headers](Headers.md)|[HeaderMap](../../object/ifs/HeaderMap.md) headers), the options [object](object.md), supporting status, statusText and headers
 
 Returns:
 * HttpResponse, returns a new HttpResponse [object](object.md)
 
 The returned response carries Content-Type: application/[json](../../module/ifs/json.md), status 200 and the
 given options (status, statusText and headers), like the body constructor. The Web
-standard Response.json() has the same name; Node's [http](../../module/ifs/http.md) [module](../../module/ifs/module.md) has no equivalent.
+standard Response.json() has the same name.
 
 --------------------------
 ### redirect
@@ -402,7 +402,7 @@ Integer HttpResponse.statusCode;
 
 Default 200; the value is written verbatim into the status line and drives ok and the
 computed reason phrase, while the parser sets it from a received status line.
-statusCode is the Node.js name and status is an alias.
+statusCode is the primary name and status is an alias.
 
 --------------------------
 ### statusMessage
@@ -462,8 +462,7 @@ readonly HttpCookie HttpResponse.cookies;
 
 Parsed once from every Set-Cookie header and cached; addCookie() appends to the same
 list and the whole list is serialized when the response is sent. The objects are a
-read view: mutating one does not rewrite the header. Node.js has no cookie
-collection on ServerResponse.
+read view: mutating one does not rewrite the header.
 
 Example — collect the cookies of a response:
 
@@ -522,10 +521,9 @@ This member overrides [Message.type](Message.md#type). The names follow the Fetc
 String HttpResponse.protocol;
 ```
 
-Default HTTP/1.1. The setter validates the form and throws error 20024 for anything else;
+Default HTTP/1.1. The setter validates the form and throws ERR_INVALID_STATE for anything else;
 a version above 1.0 enables keepAlive and 1.0 disables it. A parsed message sets the
-version from its start line. Node.js exposes the same value as httpVersion on
-IncomingMessage and ServerResponse.
+version from its start line.
 
 Example — the version drives keep-alive:
 
@@ -553,7 +551,7 @@ readonly Headers HttpResponse.headers;
 The live [Headers](Headers.md) collection of the message: the property itself cannot be replaced, but
 the collection can be modified with its own methods (set, append, delete, ...) and the
 change is reflected in the wire output. Parsed messages store keys lowercase, lookup is
-case-insensitive either way. Node.js uses a plain [object](object.md) plus rawHeaders instead.
+case-insensitive either way.
 
 --------------------------
 ### keepAlive
@@ -565,8 +563,7 @@ Boolean HttpResponse.keepAlive;
 
 Default true. Setting protocol above 1.0 turns it on and 1.0 turns it off, and appending
 or parsing a Connection header updates it ('close' clears, 'keep-alive' and 'upgrade' set).
-On output the value selects the Connection header written by sendTo. Node's IncomingMessage
-has no such property, persistence belongs to the Agent.
+On output the value selects the Connection header written by sendTo.
 
 --------------------------
 ### upgrade
@@ -577,7 +574,7 @@ Boolean HttpResponse.upgrade;
 ```
 
 Default false. Set when a Connection: Upgrade header is appended or parsed; the [WebSocket](WebSocket.md)
-handshake relies on it. Node.js reports the same condition through the 'upgrade' event.
+handshake relies on it.
 
 --------------------------
 ### maxHeadersCount
@@ -587,9 +584,8 @@ handshake relies on it. Node.js reports the same condition through the 'upgrade'
 Integer HttpResponse.maxHeadersCount;
 ```
 
-The parser fails with error 20024 when a message carries more header lines than this; it
-is used when reading requests. A negative value throws a RangeError (20006). Node.js has
-an [http.Server](../../module/ifs/http.md#Server).maxHeadersCount property instead of a per-message one.
+The parser fails with ERR_INVALID_STATE when a message carries more header lines than this; it
+is used when reading requests. A negative value throws a RangeError (20006).
 
 --------------------------
 ### maxHeaderSize
@@ -600,8 +596,7 @@ Integer HttpResponse.maxHeaderSize;
 ```
 
 The maximum size in bytes of one header line accepted by the parser; a longer line fails
-with error 20024. A negative value throws a RangeError (20006). Node.js supports the
-[process](../../module/ifs/process.md)-wide --max-[http](../../module/ifs/http.md)-header-size setting instead.
+with ERR_INVALID_STATE. A negative value throws a RangeError (20006).
 
 --------------------------
 ### maxChunkSize
@@ -612,8 +607,7 @@ Integer HttpResponse.maxChunkSize;
 ```
 
 Bounds a single chunk of a chunked body while it is parsed: a larger chunk fails with
-error 20024 ("[HttpMessage](HttpMessage.md): chunk is too huge."). 0 is accepted. Node.js has no equivalent
-per-message setting.
+ERR_INVALID_STATE ("[HttpMessage](HttpMessage.md): chunk is too huge."). 0 is accepted.
 
 --------------------------
 ### maxBodySize
@@ -623,9 +617,9 @@ per-message setting.
 Integer HttpResponse.maxBodySize;
 ```
 
-While parsing, a Content-Length or chunked body larger than this fails with error 20024
+While parsing, a Content-Length or chunked body larger than this fails with ERR_INVALID_STATE
 ("[HttpMessage](HttpMessage.md): body is too huge."); -1 disables the limit and 0 reads no body at all. Set
-it before readFrom. Node.js has no per-message body limit.
+it before readFrom.
 
 --------------------------
 ### socket
@@ -637,7 +631,7 @@ readonly Stream HttpResponse.socket;
 
 The underlying device stream the message was read from; null when the message was built in
 memory and reset by clear(). It differs from stream (inherited from [Message](Message.md)), the buffered
-wrapper the parser consumed. Node.js exposes socket on IncomingMessage only.
+wrapper the parser consumed.
 
 --------------------------
 ### headersSent
@@ -649,7 +643,7 @@ readonly Boolean HttpResponse.headersSent;
 
 False for a message built in memory; sendTo and send set it to true when the start line
 and headers were written to a stream. On a server response it is true once the reply left
-the handler pipeline. Node's ServerResponse.headersSent has the same meaning.
+the handler pipeline.
 
 --------------------------
 ### trailers
@@ -672,8 +666,7 @@ readonly Boolean HttpResponse.sent;
 ```
 
 The base [Message](Message.md) and [WebSocketMessage](WebSocketMessage.md) always report false; [HttpMessage](HttpMessage.md) reports the real
-flag, which sendTo and send set when the message was written to a stream. Node.js has no
-equivalent property on IncomingMessage.
+flag, which sendTo and send set when the message was written to a stream.
 
 --------------------------
 ### value
@@ -721,7 +714,7 @@ readonly Boolean HttpResponse.bodyUsed;
 
 Set by the consuming readers (text, [json](../../module/ifs/json.md), pack, bytes, arrayBuffer, blob and, on an
 [HttpMessage](HttpMessage.md), formData). A buffered body can still be read again after the flag is set; a
-streaming body rejects a second consume with TypeError 20024 "body has already been
+streaming body rejects a second consume with TypeERR_INVALID_STATE "body has already been
 consumed". read and readAll do not set the flag.
 
 --------------------------
@@ -734,7 +727,7 @@ readonly Long HttpResponse.length;
 
 The size in bytes of the buffered body, 0 when the message has no body. It is also 0 for a
 streaming body (a response body received from a client), whose size is unknown until it is
-read; Node.js exposes the size through the Content-Length header instead of a property.
+read.
 
 --------------------------
 ### stream
@@ -765,36 +758,41 @@ such as [Chain](Chain.md) record a failure here. clear() preserves it.
 **Sets the status code and appends response headers**
 
 ```JavaScript
-HttpResponse.writeHead(Integer statusCode,
-    Object headers = {});
+HttpResponse HttpResponse.writeHead(Integer statusCode,
+    HeaderMap headers = {});
 ```
 
 Parameters:
 * statusCode: Integer, specifies the return status of the response message
-* headers: Object, specifies the response headers to add to the response message
+* headers: [HeaderMap](../../object/ifs/HeaderMap.md), specifies the response headers to add to the response message
+
+Returns:
+* HttpResponse, returns the current response [object](object.md)
 
 Equivalent to assigning statusCode and then calling appendHeader(headers): existing
 headers are kept and the entries of the [object](object.md) or [Headers](Headers.md) collection are added. The
 reason phrase is left untouched. See the three-argument overload for an explicit
-status message.
+status message. Returns the response itself, so calls can be chained.
 
 --------------------------
 **Sets the status code and reason phrase and appends response headers**
 
 ```JavaScript
-HttpResponse.writeHead(Integer statusCode,
+HttpResponse HttpResponse.writeHead(Integer statusCode,
     String statusMessage,
-    Object headers = {});
+    HeaderMap headers = {});
 ```
 
 Parameters:
 * statusCode: Integer, specifies the return status of the response message
 * statusMessage: String, specifies the return message of the response message
-* headers: Object, specifies the response headers to add to the response message
+* headers: [HeaderMap](../../object/ifs/HeaderMap.md), specifies the response headers to add to the response message
+
+Returns:
+* HttpResponse, returns the current response [object](object.md)
 
 Same as the two-argument overload plus an explicit statusMessage; headers are
-appended, not replaced, matching Node's writeHead(statusCode[, statusMessage[,
-headers]]).
+appended, not replaced. Returns the response itself, so calls can be chained.
 
 --------------------------
 ### addCookie
@@ -810,7 +808,7 @@ Parameters:
 cookie may be an [HttpCookie](HttpCookie.md) [object](object.md) or an options [object](object.md) accepted by the [HttpCookie](HttpCookie.md)
 constructor (name, value, [path](../../module/ifs/path.md), domain, expires, secure, httpOnly, ...). The cookie
 is appended as one more Set-Cookie header when the response is serialized, after the
-values already present. Node.js uses setHeader('Set-Cookie', ...) manually.
+values already present.
 
 --------------------------
 ### redirect
@@ -824,9 +822,9 @@ Parameters:
 * url: String, the redirect address
 
 Sets statusCode to 302 and Location to the URL; the body is not touched. Equivalent
-to redirect(302, [url](../../module/ifs/url.md)). Only 301, 302 and 307 are accepted by the explicit overload,
-while the static factory Response.redirect() writes any status without validating
-it.
+to redirect(302, [url](../../module/ifs/url.md)). 301, 302, 303, 307 and 308 are accepted by the explicit
+overload, while the static factory Response.redirect() writes any status without
+validating it.
 
 --------------------------
 **Sends a redirect with an explicit status code**
@@ -837,12 +835,27 @@ HttpResponse.redirect(Integer statusCode,
 ```
 
 Parameters:
-* statusCode: Integer, the return status; accepted values are 301, 302 and 307
+* statusCode: Integer, the return status; accepted values are 301, 302, 303, 307 and 308
 * url: String, the redirect address
 
-Only 301, 302 and 307 are accepted; any other code throws error 20024 ("Invalid
-statusCode ..., expected 301, 302, or 307."). 303 and 308 have to be set manually
-with statusCode plus a Location header.
+301, 302, 303, 307 and 308 are accepted, the set the Web standard and Node.js
+allow; any other code throws ERR_INVALID_STATE ("Invalid statusCode ..., expected 301,
+302, 303, 307, or 308."). 303 turns a POST into a GET and 308 keeps the method,
+which is the usual pair for the two non-permanent redirects.
+
+Example — answer a POST with 303 See Other:
+
+```JavaScript
+const http = require('http');
+
+const server = new http.Server(0, (req) => {
+    req.response.redirect(303, '/result');
+});
+server.start();
+
+console.log(server.socket.localPort > 0); // true
+server.stop();
+```
 
 --------------------------
 ### json
@@ -850,12 +863,12 @@ with statusCode plus a Location header.
 
 ```JavaScript
 Variant HttpResponse.json(Value data,
-    Object options = {}) async;
+    (Integer status, String statusText, Headers | HeaderMap headers) options = {}) async;
 ```
 
 Parameters:
 * data: Value, the data to serialize to JSON
-* options: Object, the options [object](object.md), supporting status, statusText and headers
+* options: (Integer status, String statusText, [Headers](Headers.md)|[HeaderMap](../../object/ifs/HeaderMap.md) headers), the options [object](object.md), supporting status, statusText and headers
 
 Returns:
 * Variant, no data; the call writes the encoded body
@@ -896,7 +909,7 @@ Returns:
 * Variant, returns the parsing result
 
 The read form inherited from [Message](Message.md): the body is consumed and decoded, and the
-Content-Type must name a JSON media type or the call throws error 20024
+Content-Type must name a JSON media type or the call throws ERR_INVALID_STATE
 ("Content-Type is missing." / "Invalid content type."). A buffered body can be read
 again after a rewind.
 
@@ -932,7 +945,7 @@ Returns:
 * String, returns the value corresponding to the key, or null if it does not exist
 
 Returns the first value when the key was appended more than once; a missing key returns
-null (not undefined). Use getHeader for the Node.js-style undefined result and allHeader
+null (not undefined). Use getHeader for the undefined result and allHeader
 for every value.
 
 --------------------------
@@ -958,11 +971,14 @@ arrays and whose single-value keys are strings, the shape getHeaders() returns.
 **appends a header; appending data does not modify the headers of an existing key**
 
 ```JavaScript
-HttpResponse.appendHeader(Object map);
+HttpMessage HttpResponse.appendHeader(HeaderMap map);
 ```
 
 Parameters:
-* map: Object, specifies the key-value data dictionary to append
+* map: [HeaderMap](../../object/ifs/HeaderMap.md), specifies the key-value data dictionary to append
+
+Returns:
+* [HttpMessage](HttpMessage.md), returns the current message [object](object.md)
 
 Appends every entry of the [object](object.md); existing values of the same key are kept, so a key can
 end up with several values (Set-Cookie and friends). The overloads cover an [object](object.md) map, a
@@ -995,11 +1011,14 @@ console.log(req.allHeader('X-Tag').join(',')); // a,b,c,d
 **appends headers; appending data does not modify the headers of an existing key**
 
 ```JavaScript
-HttpResponse.appendHeader(Headers headers);
+HttpMessage HttpResponse.appendHeader(Headers headers);
 ```
 
 Parameters:
 * headers: [Headers](Headers.md), specifies the [Headers](Headers.md) [object](object.md) to append
+
+Returns:
+* [HttpMessage](HttpMessage.md), returns the current message [object](object.md)
 
 Appends every value of the given collection in order, duplicates included; useful to merge
 another message's headers into this one.
@@ -1008,13 +1027,16 @@ another message's headers into this one.
 **appends a group of headers with the specified name; appending data does not modify the headers of an existing key**
 
 ```JavaScript
-HttpResponse.appendHeader(String name,
+HttpMessage HttpResponse.appendHeader(String name,
     Array values);
 ```
 
 Parameters:
 * name: String, specifies the key to append
 * values: Array, specifies the group of data to append
+
+Returns:
+* [HttpMessage](HttpMessage.md), returns the current message [object](object.md)
 
 Every element of the array is appended as a separate value of the key; non-string scalars
 are rendered as strings.
@@ -1023,13 +1045,16 @@ are rendered as strings.
 **appends a header; appending data does not modify the headers of an existing key**
 
 ```JavaScript
-HttpResponse.appendHeader(String name,
+HttpMessage HttpResponse.appendHeader(String name,
     Variant value);
 ```
 
 Parameters:
 * name: String, specifies the key to append
 * value: Variant, specifies the data to append
+
+Returns:
+* [HttpMessage](HttpMessage.md), returns the current message [object](object.md)
 
 Appends one value; a non-string scalar (number, boolean, Date) is rendered as its string
 form. The same effect is available through headers.append(name, value).
@@ -1039,11 +1064,14 @@ form. The same effect is available through headers.append(name, value).
 **sets a header; setting data modifies the first value of the key and clears the remaining headers with the same key**
 
 ```JavaScript
-HttpResponse.setHeader(Object map);
+HttpMessage HttpResponse.setHeader(HeaderMap map);
 ```
 
 Parameters:
-* map: Object, specifies the key-value data dictionary to set
+* map: [HeaderMap](../../object/ifs/HeaderMap.md), specifies the key-value data dictionary to set
+
+Returns:
+* [HttpMessage](HttpMessage.md), returns the current message [object](object.md)
 
 Sets each key of the [object](object.md), replacing all of its existing values; keys not present in the
 [object](object.md) are left untouched. The setHeader([Headers](Headers.md)) overload replaces the whole header set
@@ -1074,11 +1102,14 @@ console.log(res.firstHeader('X-Extra')); // 1
 **sets headers; setting data modifies the value of the key and clears the remaining headers with the same key**
 
 ```JavaScript
-HttpResponse.setHeader(Headers headers);
+HttpMessage HttpResponse.setHeader(Headers headers);
 ```
 
 Parameters:
 * headers: [Headers](Headers.md), specifies the [Headers](Headers.md) [object](object.md) to set
+
+Returns:
+* [HttpMessage](HttpMessage.md), returns the current message [object](object.md)
 
 Clears every existing header first and copies the given collection, so the result contains
 exactly its entries (duplicates preserved).
@@ -1087,7 +1118,7 @@ exactly its entries (duplicates preserved).
 **sets a group of headers with the specified name; setting data modifies the value of the key and clears the remaining headers with the same key**
 
 ```JavaScript
-HttpResponse.setHeader(String name,
+HttpMessage HttpResponse.setHeader(String name,
     Array values);
 ```
 
@@ -1095,19 +1126,25 @@ Parameters:
 * name: String, specifies the key to set
 * values: Array, specifies the group of data to set
 
+Returns:
+* [HttpMessage](HttpMessage.md), returns the current message [object](object.md)
+
 Replaces all values of the key with the given array.
 
 --------------------------
 **sets a header; setting data modifies the first value of the key and clears the remaining headers with the same key**
 
 ```JavaScript
-HttpResponse.setHeader(String name,
+HttpMessage HttpResponse.setHeader(String name,
     Variant value);
 ```
 
 Parameters:
 * name: String, specifies the key to set
 * value: Variant, specifies the data to set
+
+Returns:
+* [HttpMessage](HttpMessage.md), returns the current message [object](object.md)
 
 Replaces all values of the key with the single value.
 
@@ -1122,8 +1159,7 @@ HttpResponse.removeHeader(String name);
 Parameters:
 * name: String, specifies the key to delete
 
-Case-insensitive; a missing key is ignored. Returns no data, like Node's
-response.removeHeader.
+Case-insensitive; a missing key is ignored. Returns no data.
 
 --------------------------
 ### getHeader
@@ -1139,37 +1175,36 @@ Parameters:
 Returns:
 * Value, returns the value corresponding to the key, or undefined if it does not exist
 
-Returns the first value as a string, or undefined when the key does not exist
-(Node.js-style). firstHeader returns null instead and allHeader returns every value.
+Returns the first value as a string, or undefined when the key does not exist.
+firstHeader returns null instead and allHeader returns every value.
 
 --------------------------
 ### getHeaders
 **queries all headers**
 
 ```JavaScript
-NObject HttpResponse.getHeaders();
+HeaderMap HttpResponse.getHeaders();
 ```
 
 Returns:
-* NObject, returns the key-value pairs of all headers
+* [HeaderMap](../../object/ifs/HeaderMap.md), returns the key-value pairs of all headers
 
 Returns one [object](object.md) with every header: a key with one value maps to the string, a key with
-several values maps to an array; the same shape as allHeader(""). Node's
-response.getHeaders() returns arrays for every key instead.
+several values maps to an array; the same shape as allHeader("").
 
 --------------------------
 ### addTrailers
 **adds trailer headers, which will be sent after the body**
 
 ```JavaScript
-HttpResponse.addTrailers(Object headers);
+HttpResponse.addTrailers(HeaderMap headers);
 ```
 
 Parameters:
-* headers: Object, specifies the trailer headers to add
+* headers: [HeaderMap](../../object/ifs/HeaderMap.md), specifies the trailer headers to add
 
 Appends (not replaces) the entries of the [object](object.md) to the trailers collection; the trailer
-section is written after a chunked body. Node's response.addTrailers has the same shape.
+section is written after a chunked body.
 
 Example — queue a trailer and read it back:
 
@@ -1197,7 +1232,7 @@ Returns:
 * [FormData](FormData.md), returns the parsed [FormData](FormData.md) [object](object.md)
 
 Only multipart/form-data (with a boundary parameter in Content-Type) and
-application/x-www-form-urlencoded are supported; any other type throws a TypeError 20024
+application/x-www-form-urlencoded are supported; any other type throws a TypeERR_INVALID_STATE
 ("the Content-Type is not a form type"), a multipart type without a boundary throws "the
 multipart Content-Type is missing a boundary" and an empty body throws "the body is
 empty". The body is consumed (bodyUsed is set), a buffered body can still be read again;
@@ -1268,8 +1303,7 @@ Returns:
 * [Message](Message.md), returns the current message [object](object.md)
 
 The [encoding](../../module/ifs/encoding.md) is handed to the body stream, so the `data` event then delivers strings
-instead of Buffers; for the built-in memory-backed bodies `read` still returns a [Buffer](Buffer.md),
-unlike Node's IncomingMessage.setEncoding, which makes read() return strings. Passing null
+instead of Buffers; for the built-in memory-backed bodies `read` still returns a [Buffer](Buffer.md). Passing null
 or an unsupported [encoding](../../module/ifs/encoding.md) throws a TypeError.
 
 Example — the data event decodes after setEncoding:
@@ -1299,19 +1333,19 @@ console.log(chunks.length, typeof chunks[0], chunks[0]); // 1 string hello
 **Writes the given data; this method is an alias of the corresponding body method; a string data is encoded as utf8**
 
 ```JavaScript
-Integer HttpResponse.write(Buffer | String data) async;
+Boolean HttpResponse.write(String | Buffer data) async;
 ```
 
 Parameters:
-* data: [Buffer](Buffer.md) | String, the data to write
+* data: String | [Buffer](Buffer.md), the data to write
 
 Returns:
-* Integer, returns the number of bytes actually written
+* Boolean, false when the caller should wait for the 'drain' event before
 
 Appends to the buffered body, creating an empty one when needed; it does not replace the
 existing content and does not mark the message ended. The count returned for a buffered
 body is not filled reliably by the current implementation, so use length for the body
-size; Node's writable.write returns a boolean backpressure flag instead.
+size.
 
 Example — write appends and readAll rewinds:
 
@@ -1333,14 +1367,11 @@ console.log(msg.readAll().toString()); // hello world (readAll rewinds again)
 **Writes the given text data**
 
 ```JavaScript
-String HttpResponse.text(String data) async;
+HttpResponse.text(String data) async;
 ```
 
 Parameters:
 * data: String, the data to write
-
-Returns:
-* String, this method does not return data
 
 Replaces the body with the utf8 bytes of the string (write appends instead). The method
 returns no data; it is the writing counterpart of text() and follows the Fetch Body mixin
@@ -1358,7 +1389,7 @@ Returns:
 
 Decodes the body as utf8 and consumes it (a buffered body is rewound first); an empty or
 missing body returns an empty string. A second call on a streaming body throws TypeError
-20024.
+ERR_INVALID_STATE.
 
 --------------------------
 ### arrayBuffer
@@ -1372,7 +1403,7 @@ Returns:
 * ArrayBuffer, returns an ArrayBuffer [object](object.md) containing the data part of the message
 
 Consumes the body and returns its bytes as an ArrayBuffer; a missing or empty body returns
-a zero-length ArrayBuffer. A second call on a streaming body throws TypeError 20024.
+a zero-length ArrayBuffer. A second call on a streaming body throws TypeERR_INVALID_STATE.
 Matches the Fetch Body mixin (MDN Body.arrayBuffer()).
 
 --------------------------
@@ -1405,21 +1436,18 @@ Returns:
 * [Buffer](Buffer.md), returns a [Buffer](Buffer.md) containing the data part of the message, or an empty [Buffer](Buffer.md) if there is no data
 
 Consumes the body; a missing or empty body returns a zero-length [Buffer](Buffer.md). A second call on a
-streaming body throws TypeError 20024, while a buffered body can be read again.
+streaming body throws TypeERR_INVALID_STATE, while a buffered body can be read again.
 
 --------------------------
 ### pack
 **Writes the given data with [msgpack](../../module/ifs/msgpack.md) [encoding](../../module/ifs/encoding.md)**
 
 ```JavaScript
-Variant HttpResponse.pack(Value data) async;
+HttpResponse.pack(Value data) async;
 ```
 
 Parameters:
 * data: Value, the data to write
-
-Returns:
-* Variant, this method does not return data
 
 Replaces the body with the [msgpack](../../module/ifs/msgpack.md) [encoding](../../module/ifs/encoding.md) produced by the [msgpack](../../module/ifs/msgpack.md) [module](../../module/ifs/module.md) and, on an
 [HttpMessage](HttpMessage.md), sets the Content-Type header to application/[msgpack](../../module/ifs/msgpack.md). Throws when the value
@@ -1437,7 +1465,7 @@ Returns:
 
 Consumes the body and decodes it with the [msgpack](../../module/ifs/msgpack.md) [module](../../module/ifs/module.md); a missing body returns null and
 invalid data throws. On an [HttpMessage](HttpMessage.md) the Content-Type header must be
-application/[msgpack](../../module/ifs/msgpack.md) (parameters such as charset are ignored), otherwise error 20024 is
+application/[msgpack](../../module/ifs/msgpack.md) (parameters such as charset are ignored), otherwise ERR_INVALID_STATE is
 raised.
 
 --------------------------
@@ -1445,28 +1473,29 @@ raised.
 **Marks the message as ended**
 
 ```JavaScript
-Integer HttpResponse.end() async;
+Message HttpResponse.end() async;
 ```
 
 Returns:
-* Integer, returns 0 on success
+* [Message](Message.md), returns the current message [object](object.md)
 
-Sets the end flag and returns 0; it writes nothing and does not stop handler chains, the
+Sets the end flag; it writes nothing and does not stop handler chains, the
 flag is a state marker for application code, readable with isEnded. An [HttpRequest](HttpRequest.md) reports
-the state of its response when one is attached.
+the state of its response when one is attached. Returns the message itself, so calls can
+be chained.
 
 --------------------------
 **Writes the given data and sets the end of current message processing**
 
 ```JavaScript
-Integer HttpResponse.end(Buffer data) async;
+Message HttpResponse.end(Buffer data) async;
 ```
 
 Parameters:
 * data: [Buffer](Buffer.md), the data to write
 
 Returns:
-* Integer, returns 0 on success
+* [Message](Message.md), returns the current message [object](object.md)
 
 Appends the buffer to the buffered body (like write) and marks the message as ended; no
 data is sent.
@@ -1475,7 +1504,7 @@ data is sent.
 **Writes the given data and sets the end of current message processing**
 
 ```JavaScript
-Integer HttpResponse.end(Buffer data,
+Message HttpResponse.end(Buffer data,
     String encoding) async;
 ```
 
@@ -1484,7 +1513,7 @@ Parameters:
 * encoding: String, the [encoding](../../module/ifs/encoding.md) to use; since data is a [Buffer](Buffer.md), this parameter is ignored
 
 Returns:
-* Integer, returns 0 on success
+* [Message](Message.md), returns the current message [object](object.md)
 
 Same as end(data) for a [Buffer](Buffer.md); the [encoding](../../module/ifs/encoding.md) parameter is ignored because the data is
 already binary and is kept for overload compatibility.
@@ -1493,7 +1522,7 @@ already binary and is kept for overload compatibility.
 **Writes the given string data and sets the end of current message processing**
 
 ```JavaScript
-Integer HttpResponse.end(String data,
+Message HttpResponse.end(String data,
     String encoding = "utf8") async;
 ```
 
@@ -1502,7 +1531,7 @@ Parameters:
 * encoding: String, the [encoding](../../module/ifs/encoding.md) of the string, default is "utf8"
 
 Returns:
-* Integer, returns 0 on success
+* [Message](Message.md), returns the current message [object](object.md)
 
 Encodes the string with the given [encoding](../../module/ifs/encoding.md) (utf8 by default), appends it to the buffered
 body and marks the message as ended; end('616263', '[hex](../../module/ifs/hex.md)') appends the bytes of 'abc'.
@@ -1540,12 +1569,12 @@ stream and socket state.
 
 ```JavaScript
 HttpResponse.sendTo(Stream stm,
-    Object options = {}) async;
+    (Boolean header_only, Boolean content_length) options = {}) async;
 ```
 
 Parameters:
 * stm: [Stream](Stream.md), the stream [object](object.md) that receives the formatted message
-* options: Object, the sending options
+* options: (Boolean header_only, Boolean content_length), the sending options
 
 The base [Message](Message.md) does not implement the wire format and throws 20009; [HttpRequest](HttpRequest.md),
 HttpResponse and [WebSocketMessage](WebSocketMessage.md) override it. For an HttpResponse the options may contain
@@ -1582,16 +1611,16 @@ console.log(parsed.address, parsed.firstHeader('X-Trace')); // /ping demo
 
 ```JavaScript
 HttpResponse.readFrom(Stream stm,
-    Object options = {}) async;
+    (Boolean header_only) options = {}) async;
 ```
 
 Parameters:
 * stm: [Stream](Stream.md), the stream [object](object.md) from which the formatted message is read
-* options: Object, the reading options
+* options: (Boolean header_only), the reading options
 
 The base [Message](Message.md) does not implement the wire format and throws 20009; [HttpRequest](HttpRequest.md),
 HttpResponse and [WebSocketMessage](WebSocketMessage.md) override it. The HTTP implementations require a
-[BufferedStream](BufferedStream.md) (error 20024 otherwise); the HttpResponse options may contain header_only
+[BufferedStream](BufferedStream.md) (ERR_INVALID_STATE otherwise); the HttpResponse options may contain header_only
 (parse the status line and the headers without the body, default false).
 
 --------------------------
@@ -1649,7 +1678,7 @@ Message HttpResponse.pause();
 Returns:
 * [Message](Message.md), returns the message [object](object.md)
 
-Kept for Node.js compatibility; like [Stream.pause](Stream.md#pause) it currently has no effect. The method
+Like [Stream.pause](Stream.md#pause) it currently has no effect. The method
 still returns the message so chainable code keeps working.
 
 --------------------------
@@ -1662,7 +1691,7 @@ Value HttpResponse.pipe(Value destination,
 ```
 
 Parameters:
-* destination: Value, the destination stream [object](object.md)
+* destination: Value, the destination stream [object](object.md): a native [Stream](Stream.md) or a node:stream compatible [object](object.md)
 * options: Object, pipe options, optional
 
 Returns:
@@ -1671,8 +1700,7 @@ Returns:
 Data is forwarded through the `data` events of the body, so a streaming body flows
 automatically while a buffered body is copied from its current position (rewind it first
 when it was just written). The options are handed to the underlying pipe helper; end:
-false leaves the destination open when the body ends. Returns the destination, like Node's
-readable.pipe.
+false leaves the destination open when the body ends. Returns the destination.
 
 Example — copy a buffered body into another stream:
 
@@ -1707,7 +1735,7 @@ HttpResponse.unpipe(Stream destination = NULL);
 Parameters:
 * destination: [Stream](Stream.md), a specific writable destination to unpipe
 
-Kept for Node.js compatibility; like [Stream.unpipe](Stream.md#unpipe) it currently has no effect on the pipes
+Like [Stream.unpipe](Stream.md#unpipe) it currently has no effect on the pipes
 already established.
 
 --------------------------
@@ -1735,11 +1763,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object HttpResponse.on(Object map);
+Object HttpResponse.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1779,22 +1807,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object HttpResponse.addListener(Object map);
+Object HttpResponse.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -1879,11 +1907,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object HttpResponse.prependListener(Object map);
+Object HttpResponse.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1916,11 +1944,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object HttpResponse.once(Object map);
+Object HttpResponse.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1951,11 +1979,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object HttpResponse.prependOnceListener(Object map);
+Object HttpResponse.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -2017,11 +2045,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object HttpResponse.off(Object map);
+Object HttpResponse.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -2046,7 +2074,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -2061,22 +2089,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object HttpResponse.removeListener(Object map);
+Object HttpResponse.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -2130,8 +2158,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -2153,32 +2180,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-HttpResponse.setMaxListeners(Integer n);
+EventEmitter HttpResponse.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer HttpResponse.getMaxListeners();
+Integer HttpResponse.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -2290,7 +2342,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit

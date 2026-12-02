@@ -16,7 +16,7 @@ Concepts:
   holds the original), and `off(ev, fn)` matches either form.
 - **Dispatch model**: emitting invokes the first listener synchronously on the emitting fiber;
   the remaining listeners each run in a separate fiber in parallel, and `emit` returns only after
-  all of them finish (Node.js calls every listener synchronously in sequence). `emit` returns
+  all of them finish. `emit` returns
   true when a listener was called and false when the event has none.
 - **Arguments**: there is no event [object](object.md); the arguments of `emit` are forwarded to the listener
   as-is and `this` is the emitter. fibjs also exposes a [global](../../module/ifs/global.md) DOM-style event class (see
@@ -26,16 +26,22 @@ Concepts:
 - **error event**: emitting `error` with no listener throws from `emit`; an Error argument is
   thrown as-is and any other value is wrapped in `Error("Unhandled error. (...)")`.
 - **Listener limit**: `defaultMaxListeners` (10) and `setMaxListeners`/`getMaxListeners` are kept
-  for Node.js compatibility; fibjs never warns when the limit is exceeded.
-- **Node.js surface**: `events.errorMonitor`, `events.captureRejectionSymbol`,
-  `events.getEventListeners` and the static broadcast forms of `setMaxListeners` and
-  `getMaxListeners` are not provided; the `captureRejections` option is accepted but ignored;
+  for compatibility; the limit never produces a warning.
+- **Not provided**: the `captureRejections` option is accepted but ignored;
   symbol events are omitted from `eventNames()` and are not removed by `removeAllListeners()`
   without arguments.
+- **events [module](../../module/ifs/module.md) surface**: `require('events')` is the class itself, and the [module](../../module/ifs/module.md)
+  [object](object.md) carries the Node.js statics — `errorMonitor` (`Symbol.for('nodejs.errorMonitor')`),
+  `captureRejectionSymbol` (`Symbol.for('nodejs.rejection')`), `getEventListeners(target, type)`
+  (which delegates to `target.listeners(type)`, returning `[]` for an unknown or omitted type),
+  the static broadcast forms `setMaxListeners(n, ...targets)` /
+  `getMaxListeners(target)`, and `dispatchEvent(event)` on the prototype (so an
+  `EventTarget` delivers the `[Event](Event.md)` [object](object.md) itself). `[DOMEvent](DOMEvent.md)#target` stays `null`
+  in this release, so `dispatchEvent` cannot fill it.
 
 Obtained from:
-- `new EventEmitter(options = {})` — creates an emitter; the options [object](object.md) is accepted for
-  Node.js compatibility and ignored;
+- `new EventEmitter(options = {})` — creates an emitter; the options [object](object.md) is accepted and
+  ignored;
 - `require('events')` — the [module](../../module/ifs/module.md) itself is this class, so it doubles as the constructor:
   `require('events').EventEmitter === require('events')`;
 - the [global](../../module/ifs/global.md) `EventTarget` alias — it points to this class, not to the WHATWG EventTarget class:
@@ -147,6 +153,7 @@ digraph {
     AbortSignal [tooltip="AbortSignal", URL="AbortSignal.md", label="{AbortSignal}"];
     ChildProcess [tooltip="ChildProcess", URL="ChildProcess.md", label="{ChildProcess}"];
     DgramSocket [tooltip="DgramSocket", URL="DgramSocket.md", label="{DgramSocket}"];
+    Digest [tooltip="Digest", URL="Digest.md", label="{Digest}"];
     EventSource [tooltip="EventSource", URL="EventSource.md", label="{EventSource}"];
     FSWatcher [tooltip="FSWatcher", URL="FSWatcher.md", label="{FSWatcher}"];
     Http2Session [tooltip="Http2Session", URL="Http2Session.md", label="{Http2Session}"];
@@ -159,6 +166,7 @@ digraph {
     WebSocketMessage [tooltip="WebSocketMessage", URL="WebSocketMessage.md", label="{WebSocketMessage}"];
     MessagePort [tooltip="MessagePort", URL="MessagePort.md", label="{MessagePort}"];
     RTCDataChannel [tooltip="RTCDataChannel", URL="RTCDataChannel.md", label="{RTCDataChannel}"];
+    RTCListener [tooltip="RTCListener", URL="RTCListener.md", label="{RTCListener}"];
     RTCPeerConnection [tooltip="RTCPeerConnection", URL="RTCPeerConnection.md", label="{RTCPeerConnection}"];
     Service [tooltip="Service", URL="Service.md", label="{Service}"];
     StatsWatcher [tooltip="StatsWatcher", URL="StatsWatcher.md", label="{StatsWatcher}"];
@@ -182,6 +190,8 @@ digraph {
     WebView [tooltip="WebView", URL="WebView.md", label="{WebView}"];
     Worker [tooltip="Worker", URL="Worker.md", label="{Worker}"];
     ZlibCodec [tooltip="ZlibCodec", URL="ZlibCodec.md", label="{ZlibCodec}"];
+    BrotliCompress [tooltip="BrotliCompress", URL="BrotliCompress.md", label="{BrotliCompress}"];
+    BrotliDecompress [tooltip="BrotliDecompress", URL="BrotliDecompress.md", label="{BrotliDecompress}"];
     Deflate [tooltip="Deflate", URL="Deflate.md", label="{Deflate}"];
     DeflateRaw [tooltip="DeflateRaw", URL="DeflateRaw.md", label="{DeflateRaw}"];
     Gunzip [tooltip="Gunzip", URL="Gunzip.md", label="{Gunzip}"];
@@ -189,11 +199,14 @@ digraph {
     Inflate [tooltip="Inflate", URL="Inflate.md", label="{Inflate}"];
     InflateRaw [tooltip="InflateRaw", URL="InflateRaw.md", label="{InflateRaw}"];
     Unzip [tooltip="Unzip", URL="Unzip.md", label="{Unzip}"];
+    ZstdCompress [tooltip="ZstdCompress", URL="ZstdCompress.md", label="{ZstdCompress}"];
+    ZstdDecompress [tooltip="ZstdDecompress", URL="ZstdDecompress.md", label="{ZstdDecompress}"];
 
     object -> EventEmitter [dir=back];
     EventEmitter -> AbortSignal [dir=back];
     EventEmitter -> ChildProcess [dir=back];
     EventEmitter -> DgramSocket [dir=back];
+    EventEmitter -> Digest [dir=back];
     EventEmitter -> EventSource [dir=back];
     EventEmitter -> FSWatcher [dir=back];
     EventEmitter -> Http2Session [dir=back];
@@ -206,6 +219,7 @@ digraph {
     Message -> WebSocketMessage [dir=back];
     EventEmitter -> MessagePort [dir=back];
     EventEmitter -> RTCDataChannel [dir=back];
+    EventEmitter -> RTCListener [dir=back];
     EventEmitter -> RTCPeerConnection [dir=back];
     EventEmitter -> Service [dir=back];
     EventEmitter -> StatsWatcher [dir=back];
@@ -229,6 +243,8 @@ digraph {
     EventEmitter -> WebView [dir=back];
     EventEmitter -> Worker [dir=back];
     EventEmitter -> ZlibCodec [dir=back];
+    ZlibCodec -> BrotliCompress [dir=back];
+    ZlibCodec -> BrotliDecompress [dir=back];
     ZlibCodec -> Deflate [dir=back];
     ZlibCodec -> DeflateRaw [dir=back];
     ZlibCodec -> Gunzip [dir=back];
@@ -236,6 +252,8 @@ digraph {
     ZlibCodec -> Inflate [dir=back];
     ZlibCodec -> InflateRaw [dir=back];
     ZlibCodec -> Unzip [dir=back];
+    ZlibCodec -> ZstdCompress [dir=back];
+    ZlibCodec -> ZstdDecompress [dir=back];
 }
 ```
 
@@ -249,11 +267,10 @@ new EventEmitter(Object options = {});
 ```
 
 Parameters:
-* options: Object, options [object](object.md), accepted for Node.js compatibility and ignored
+* options: Object, options [object](object.md), accepted and ignored
 
-The options [object](object.md) exists for Node.js compatibility: Node.js reads `captureRejections` from
-it to capture rejected promises returned by listeners, while fibjs ignores the [object](object.md) and
-returns a plain emitter. Every call creates an independent listener store. Always construct
+The options [object](object.md) is accepted and ignored: the emitter does not read `captureRejections`
+and returns a plain emitter. Every call creates an independent listener store. Always construct
 with `new`; calling without `new` attaches the event methods to the [global](../../module/ifs/global.md) [object](object.md) instead
 (see the class documentation).
 
@@ -265,7 +282,7 @@ with `new`; calling without `new` attaches the event methods to the [global](../
 EventEmitter new EventEmitter;
 ```
 
-`require('events')` returns this class, so the self reference keeps Node.js-style
+`require('events')` returns this class, so the self reference keeps
 `events.EventEmitter` code working: `require('events').EventEmitter === require('events')`.
 It is a constructor, not an emitter instance.
 
@@ -442,11 +459,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object EventEmitter.on(Object map);
+Object EventEmitter.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -486,22 +503,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object EventEmitter.addListener(Object map);
+Object EventEmitter.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -586,11 +603,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object EventEmitter.prependListener(Object map);
+Object EventEmitter.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -623,11 +640,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object EventEmitter.once(Object map);
+Object EventEmitter.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -658,11 +675,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object EventEmitter.prependOnceListener(Object map);
+Object EventEmitter.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -724,11 +741,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object EventEmitter.off(Object map);
+Object EventEmitter.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -753,7 +770,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -768,22 +785,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object EventEmitter.removeListener(Object map);
+Object EventEmitter.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -837,8 +854,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -860,32 +876,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-EventEmitter.setMaxListeners(Integer n);
+EventEmitter EventEmitter.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* EventEmitter, returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer EventEmitter.getMaxListeners();
+Integer EventEmitter.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -997,7 +1038,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit

@@ -120,11 +120,11 @@ No header fields are stored; the collection is ready for append()/set(). Equival
 **Creates a Headers collection from an [object](object.md), an array of pairs or another Headers**
 
 ```JavaScript
-new Headers(Object | Array | Headers init);
+new Headers(HeaderMap | Array | Headers init);
 ```
 
 Parameters:
-* init: Object | Array | Headers, the initial fields: an [object](object.md), an array of [name, value] pairs or another Headers
+* init: [HeaderMap](../../object/ifs/HeaderMap.md) | Array | Headers, the initial fields: an [object](object.md), an array of [name, value] pairs or another Headers
 
 The init argument is converted as follows:
 - an [object](object.md)'s own enumerable properties become fields in enumeration order; each value is
@@ -332,11 +332,11 @@ of the container.
 **Appends every entry of an [object](object.md)**
 
 ```JavaScript
-Headers.append(Object map);
+Headers.append(ValueMap map);
 ```
 
 Parameters:
-* map: Object, [object](object.md) whose properties are appended
+* map: [ValueMap](../../object/ifs/ValueMap.md), [object](object.md) whose properties are appended
 
 The own enumerable properties are visited in enumeration order; a property whose value
 is an array appends every element in order, any other value appends a single entry,
@@ -412,11 +412,11 @@ console.log(params.toString()); // a=1&b=2
 **Sets every entry of an [object](object.md), replacing the existing values of each name**
 
 ```JavaScript
-Headers.set(Object map);
+Headers.set(ValueMap map);
 ```
 
 Parameters:
-* map: Object, [object](object.md) whose properties are set
+* map: [ValueMap](../../object/ifs/ValueMap.md), [object](object.md) whose properties are set
 
 The own enumerable properties are visited in enumeration order; a property whose value
 is an array sets every element in order, any other value sets a single entry. Every

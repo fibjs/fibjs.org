@@ -13,18 +13,17 @@ Concepts:
 - **Descriptor and position**: the handle owns one descriptor with one file position.
   read/write without a position continue at the current position; an explicit position
   (greater than -1) seeks the descriptor first, so a positioned call also moves the position
-  for the next sequential call. In Node.js a positioned call leaves the position untouched
-  (plans/compat-differences.md 2.14).
+  for the next sequential call (plans/compat-differences.md 2.14).
 - **Lifetime**: the descriptor stays open until close() is called, even when the handle
   becomes unreachable, so an unclosed handle keeps a file busy. No other member closes it.
   After close() the fd property is -1 and the members report an invalid handle; closing an
-  already closed handle throws in fibjs while Node.js resolves (2.16).
+  already closed handle throws (2.16).
 - **Call forms**: every member marked async works synchronously (the fiber blocks), with a
   trailing callback, or through fs.promises.open. read and write return a result [object](object.md) with
   bytesRead/bytesWritten and buffer in all three forms.
 - **writeFile replaces, appendFile does not seek**: writeFile seeks to 0 and truncates before
   writing, appendFile writes at the current position; open with the 'a' flag when appendFile
-  must always append. Node.js writeFile writes in place instead (2.15).
+  must always append. writeFile rewrites the file in place (2.15).
 
 Obtained from:
 - `fs.open([path](../../module/ifs/path.md)[, flags[, mode]])` — synchronous/callback entry point, flags default to 'r';
@@ -155,7 +154,7 @@ Parameters:
 * mode: Integer, the access permission to set
 
 Applies mode to the file the descriptor addresses, without a [path](../../module/ifs/path.md) lookup; on Windows only
-the write bit is meaningful. Same name and purpose as Node.js filehandle.chmod.
+the write bit is meaningful.
 
 --------------------------
 ### stat
@@ -169,8 +168,7 @@ Returns:
 * [Stat](Stat.md), returns the basic information of the file
 
 The returned [Stat](Stat.md) describes the file the descriptor addresses and is not bound to a [path](../../module/ifs/path.md),
-so its name property is an empty string (unlike [fs.stat](../../module/ifs/fs.md#stat)). Node.js calls this
-filehandle.stat().
+so its name property is an empty string (unlike [fs.stat](../../module/ifs/fs.md#stat)).
 
 --------------------------
 ### read
@@ -200,9 +198,8 @@ after the data), the default -1 reads from the current position. The result [obj
 bytesRead, the number of bytes actually read, and buffer, the same [Buffer](Buffer.md).
 
 The options form read(options) takes the properties below; its buffer is allocated with
-16384 bytes when missing and offset/length/position have the same meaning. In Node.js
-the result shape and the default buffer are the same, but an explicit position does not
-move the current position (plans/compat-differences.md 2.14).
+16384 bytes when missing and offset/length/position have the same meaning. An explicit
+position also moves the current position (plans/compat-differences.md 2.14).
 
 options supports the following properties:
 
@@ -246,11 +243,11 @@ fs.rmSync(dir, {
 **Reads bytes from the file with all parameters in one options [object](object.md)**
 
 ```JavaScript
-(Integer bytesRead, Buffer buffer) FileHandle.read(Object options) async;
+(Integer bytesRead, Buffer buffer) FileHandle.read((Buffer buffer, Integer offset, Integer length, Integer position) options) async;
 ```
 
 Parameters:
-* options: Object, the read options
+* options: ([Buffer](Buffer.md) buffer, Integer offset, Integer length, Integer position), the read options
 
 Returns:
 * (Integer bytesRead, [Buffer](Buffer.md) buffer), returns an [object](object.md) containing the bytesRead and buffer properties
@@ -282,7 +279,7 @@ Returns:
 Writes length bytes starting at buffer[offset]. The default length -1 means "up to the
 end of the buffer" and the default offset 0 starts at the beginning, so the defaults are
 usable as a plain write. A position greater than -1 seeks the descriptor first, and the
-write also leaves the position after the data (Node.js keeps it, see
+write also leaves the position after the data (see
 plans/compat-differences.md 2.14); the default -1 writes at the current position. The
 result [object](object.md) holds bytesWritten and buffer.
 
@@ -337,11 +334,11 @@ the same position rules and result shape as the [Buffer](Buffer.md) form.
 **Reads the whole file from the beginning and leaves the handle open**
 
 ```JavaScript
-Variant FileHandle.readFile(Object | String options = "") async;
+Variant FileHandle.readFile((String encoding) options = {}) async;
 ```
 
 Parameters:
-* options: Object | String, the decoding method or the read options
+* options: (String [encoding](../../module/ifs/encoding.md)), the decoding method or the read options
 
 Returns:
 * Variant, returns the file content
@@ -386,17 +383,32 @@ fs.rmSync(dir, {
 ```
 
 --------------------------
+**Reads the whole file and decodes it with an [encoding](../../module/ifs/encoding.md) label**
+
+```JavaScript
+Variant FileHandle.readFile(String options = "") async;
+```
+
+Parameters:
+* options: String, the [encoding](../../module/ifs/encoding.md) label
+
+Returns:
+* Variant, returns the file content
+
+The string form is the [encoding](../../module/ifs/encoding.md); an empty label returns a [Buffer](Buffer.md).
+
+--------------------------
 ### writeFile
 **Replaces the content of the file and returns the number of bytes written**
 
 ```JavaScript
 Integer FileHandle.writeFile(Buffer | String data,
-    Object | String opt = "utf8") async;
+    (String encoding) opt = {}) async;
 ```
 
 Parameters:
 * data: [Buffer](Buffer.md) | String, the data to write
-* opt: Object | String, the [encoding](../../module/ifs/encoding.md) or the write options
+* opt: (String [encoding](../../module/ifs/encoding.md)), the [encoding](../../module/ifs/encoding.md) or the write options
 
 Returns:
 * Integer, the number of bytes actually written
@@ -407,8 +419,7 @@ after the data. opt is the [encoding](../../module/ifs/encoding.md) of string da
 [object](object.md) with an [encoding](../../module/ifs/encoding.md) property; the [encoding](../../module/ifs/encoding.md) of a [Buffer](Buffer.md) is only validated, the bytes
 are written as they are.
 
-Node.js filehandle.writeFile writes in place at the current position and returns
-undefined, and the descriptor form of [fs.writeFile](../../module/ifs/fs.md#writeFile) does the same truncating rewrite
+The descriptor form of [fs.writeFile](../../module/ifs/fs.md#writeFile) does the same truncating rewrite
 (plans/compat-differences.md 2.15 and 2.7).
 
 options supports the following options:
@@ -444,6 +455,24 @@ fs.rmSync(dir, {
 ```
 
 --------------------------
+**Replaces the file content with string data encoded by a label**
+
+```JavaScript
+Integer FileHandle.writeFile(Buffer | String data,
+    String opt = "utf8") async;
+```
+
+Parameters:
+* data: [Buffer](Buffer.md) | String, the data to write
+* opt: String, the [encoding](../../module/ifs/encoding.md) label
+
+Returns:
+* Integer, the number of bytes actually written
+
+The string form is the [encoding](../../module/ifs/encoding.md) used for string data; a [Buffer](Buffer.md) is written
+as it is.
+
+--------------------------
 ### utimes
 **Sets the access and modification times of the open file (futimes)**
 
@@ -473,7 +502,7 @@ Parameters:
 * gid: Integer, the file owner group id
 
 Both ids are numeric POSIX user and group ids; there is no name lookup and no change of
-the group list. Node.js calls this filehandle.chown().
+the group list.
 
 --------------------------
 ### sync
@@ -495,7 +524,7 @@ FileHandle.datasync() async;
 ```
 
 Skips the metadata that is not needed to read the data back and is therefore often
-cheaper than sync. Same name as Node.js filehandle.datasync.
+cheaper than sync.
 
 --------------------------
 ### truncate
@@ -562,7 +591,7 @@ FileHandle.close() async;
 
 After close() the handle reports fd -1 and every other member fails with an invalid
 handle error; the file data itself is unaffected. A second close() throws a bad file
-descriptor error in fibjs, while Node.js resolves it (plans/compat-differences.md 2.16).
+descriptor error (plans/compat-differences.md 2.16).
 
 --------------------------
 ### toString

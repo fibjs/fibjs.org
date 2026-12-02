@@ -215,11 +215,11 @@ other buffers: `buf.buffer.byteLength` equals size and `buf.byteOffset` is 0.
 **Creates a Buffer by copying an array of numbers**
 
 ```JavaScript
-static Buffer Buffer.from(Array datas);
+static Buffer Buffer.from(Integer datas[]);
 ```
 
 Parameters:
-* datas: Array, the initial data array
+* datas[]: Integer, the initial data array
 
 Returns:
 * Buffer, returns a Buffer instance
@@ -303,12 +303,12 @@ runtime also accepts a Date (converted with toString first). Node parity.
 **Creates a Buffer by concatenating a list of buffers**
 
 ```JavaScript
-static Buffer Buffer.concat(Array buflist,
+static Buffer Buffer.concat(Uint8Array buflist[],
     Integer cutLength = -1);
 ```
 
 Parameters:
-* buflist: Array, the Buffer array to concatenate
+* buflist[]: Uint8Array, the Buffer array to concatenate
 * cutLength: Integer, the number of bytes to cut, default -1, meaning concatenate all data
 
 Returns:

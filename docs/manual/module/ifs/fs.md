@@ -116,9 +116,8 @@ Notes:
 
 - `readFile` returns a [Buffer](../../object/ifs/Buffer.md) by default and a string when an [encoding](encoding.md) is given; a descriptor
   read with an options [object](../../object/ifs/object.md) defaults to utf8.
-- writeFile(fd) seeks to the beginning and truncates the file before writing, which differs from
-  Node.js where a descriptor write starts at the current position.
-- The Node.js `bigint` option is accepted in the options of the stat and watch functions but is
+- writeFile(fd) seeks to the beginning and truncates the file before writing.
+- The `bigint` option is accepted in the options of the stat and watch functions but is
   not implemented: the `Ns` properties of [Stat](../../object/ifs/Stat.md) are always numbers holding the nanosecond part.
 - watch returns a watcher deriving from [EventEmitter](../../object/ifs/EventEmitter.md) and watchFile returns a [StatsWatcher](../../object/ifs/StatsWatcher.md)
   deriving from [EventEmitter](../../object/ifs/EventEmitter.md); calling `fs.unwatchFile(target)` is equivalent to calling
@@ -145,8 +144,8 @@ is documented in the [fs_constants](fs_constants.md) [module](module.md).
 Stat fs.Stats;
 ```
 
-[Stat](../../object/ifs/Stat.md) objects are returned by stat/lstat/fstat; Node.js exposes the same class as [fs.Stats](fs.md#Stats),
-while readdir with `withFileTypes` returns [DirEntry](../../object/ifs/DirEntry.md) objects instead.
+[Stat](../../object/ifs/Stat.md) objects are returned by stat/lstat/fstat; readdir with `withFileTypes` returns
+[DirEntry](../../object/ifs/DirEntry.md) objects instead.
 
 --------------------------
 ### Dirent
@@ -157,7 +156,7 @@ DirEntry fs.Dirent;
 ```
 
 A directory entry pairs a file name with its type, as returned by readdir with the
-`withFileTypes` option; Node.js exposes the same class as [fs.Dirent](fs.md#Dirent).
+`withFileTypes` option.
 
 --------------------------
 ### Dir
@@ -168,7 +167,65 @@ Dir fs.Dir;
 ```
 
 The directory iterator returned by opendir; entries can be read one by one with
-read/readSync or with `for await...of`. Node.js exposes the same class as [fs.Dir](fs.md#Dir).
+read/readSync or with `for await...of`.
+
+--------------------------
+### ReadStream
+**The file stream class behind createReadStream and createWriteStream**
+
+```JavaScript
+FileStream fs.ReadStream;
+```
+
+`new [fs.ReadStream](fs.md#ReadStream)([path](path.md)[, options])` opens the file for reading and builds the same
+stream `createReadStream` returns. A `start` option is supported; `end` is not, and
+passing one throws ERR_INVALID_ARG_VALUE - use `createReadStream([path](path.md), {start, end})`
+when a range is needed, since that form returns a [RangeStream](../../object/ifs/RangeStream.md) view. The class exists
+because packages
+import it by name (`import { ReadStream } from 'node:fs'`) and [test](test.md) instances with
+`instanceof`; the fibjs way to open a file stream is still `openFile`,
+`createReadStream` or `createWriteStream`.
+
+Example — build a read stream directly:
+
+```JavaScript
+const fs = require('fs');
+
+const stm = new fs.ReadStream(__filename);
+console.log(stm instanceof fs.ReadStream); // true
+stm.close();
+```
+
+--------------------------
+### WriteStream
+**The alias of the [FileStream](../../object/ifs/FileStream.md) class used by createWriteStream**
+
+```JavaScript
+FileStream fs.WriteStream;
+```
+
+`new [fs.WriteStream](fs.md#WriteStream)([path](path.md)[, options])` opens the file for writing; it is the same
+/*! @brief The class behind createWriteStream
+
+ `new [fs.WriteStream](fs.md#WriteStream)([path](path.md)[, options])` opens the file for writing and defaults to
+ `flags: 'w'`, so the file is created when it does not exist - the same default Node's
+ WriteStream has. Pass `{ flags: 'a' }` to append instead.
+
+ `fs.WriteStream` is a subclass of `fs.ReadStream`, not a separate native class: fibjs
+ opens a file descriptor whose direction comes from `flags`, so one implementation
+ serves both. The subclass exists to supply the write default, which the native
+ constructor cannot know; `new [fs.WriteStream](fs.md#WriteStream)(p) instanceof [fs.ReadStream](fs.md#ReadStream)` is therefore
+ true, while `[fs.WriteStream](fs.md#WriteStream) !== [fs.ReadStream](fs.md#ReadStream)`.
+
+ Example — open a file for writing:
+
+```JavaScript
+const fs = require('fs');
+
+const out = new fs.WriteStream('/tmp/fibjs-write-stream.txt');
+out.write(Buffer.from('hello'));
+out.close();
+```
 
 ## Static Methods
         
@@ -202,7 +259,7 @@ Parameters:
 Returns:
 * Boolean, true when the file exists
 
-The options parameter is kept for Node.js compatibility only and is ignored for now.
+The options parameter is reserved and is ignored for now.
 
 --------------------------
 ### access
@@ -264,7 +321,7 @@ Parameters:
 Returns:
 * Variant, the [path](path.md) of the first created directory when recursive is true and a directory was actually created
 
-mode specifies the directory permissions and is ignored on Windows; an existing directory throws, unless the recursive option is used to create parent directories. A string mode is an octal number (such as '755' or '0755'), consistent with Node.js; an invalid mode throws.
+mode specifies the directory permissions and is ignored on Windows; an existing directory throws, unless the recursive option is used to create parent directories. A string mode is an octal number (such as '755' or '0755'); an invalid mode throws.
 
 The options [object](../../object/ifs/object.md) may contain:
 
@@ -276,7 +333,7 @@ The options [object](../../object/ifs/object.md) may contain:
 })
 ```
 
-When recursive is true, the [path](path.md) of the first created directory is returned, consistent with Node.js; when the directory already exists, undefined is returned.
+When recursive is true, the [path](path.md) of the first created directory is returned; when the directory already exists, undefined is returned.
 
 --------------------------
 ### mkdtemp
@@ -316,12 +373,12 @@ fs.rmSync(dir, {
 
 ```JavaScript
 static fs.rmdir(String path,
-    Object opt = {}) async;
+    (Boolean recursive) opt = {}) async;
 ```
 
 Parameters:
 * path: String, the directory to remove
-* opt: Object, the removal options
+* opt: (Boolean recursive), the removal options
 
 The options may contain:
 
@@ -338,12 +395,12 @@ The options may contain:
 
 ```JavaScript
 static fs.rm(String path,
-    Object opt = {}) async;
+    (Boolean recursive, Boolean force) opt = {}) async;
 ```
 
 Parameters:
 * path: String, the directory to remove
-* opt: Object, the removal options
+* opt: (Boolean recursive, Boolean force), the removal options
 
 The options may contain:
 
@@ -399,13 +456,13 @@ mode is an optional integer specifying the copy behavior. A mask can be built by
 ```JavaScript
 static fs.cp(String src,
     String dest,
-    Object opts = {}) async;
+    (Boolean recursive, Boolean force, Boolean errorOnExist, Integer mode) opts = {}) async;
 ```
 
 Parameters:
 * src: String, the source [path](path.md) to copy
 * dest: String, the target [path](path.md) to copy to
-* opts: Object, the copy options
+* opts: (Boolean recursive, Boolean force, Boolean errorOnExist, Integer mode), the copy options
 
 When src is a directory, it is not copied recursively by default; set recursive to true for that.
 
@@ -416,11 +473,12 @@ opts supports the following options:
 ({
     recursive: false, // recursively copy directories. Default: false
     force: true, // overwrite existing files or directories. Default: true
+    errorOnExist: false, // throw when dest exists and force is false. Default: false
     mode: 0 // modifiers for copy operation. Default: 0
 })
 ```
 
-Copying a directory with recursive set to false throws, consistent with Node.js; an existing
+Copying a directory with recursive set to false throws; an existing
 destination is overwritten unless force is false.
 
 --------------------------
@@ -436,7 +494,7 @@ Parameters:
 * path: String, the file to operate on, a string is encoded as utf8
 * mode: Integer | Variant, the access permissions
 
-mode may be a number or an octal string (such as '755' or '0755'), consistent with Node.js.
+mode may be a number or an octal string (such as '755' or '0755').
 
 --------------------------
 ### lchmod
@@ -451,7 +509,7 @@ Parameters:
 * path: String, the file to operate on, a string is encoded as utf8
 * mode: Integer | Variant, the access permissions
 
-mode may be a number or an octal string (such as '755' or '0755'), consistent with Node.js.
+mode may be a number or an octal string (such as '755' or '0755').
 
 --------------------------
 ### chown
@@ -468,8 +526,8 @@ Parameters:
 * uid: Integer, the user id of the owner
 * gid: Integer, the group id of the owner
 
-Both uid and gid are required; pass -1 to keep the current value of one of them, the same
-convention as Node.js. Changing the owner usually requires elevated privileges.
+Both uid and gid are required; pass -1 to keep the current value of one of them. Changing
+the owner usually requires elevated privileges.
 
 --------------------------
 ### lchown
@@ -504,7 +562,7 @@ Parameters:
 * atime: Variant, the last access time: a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string
 * mtime: Variant, the last modification time: a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string
 
-The time arguments may be a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string, consistent with Node.js.
+The time arguments may be a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string.
 
 --------------------------
 ### lutimes
@@ -521,7 +579,7 @@ Parameters:
 * atime: Variant, the last access time: a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string
 * mtime: Variant, the last modification time: a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string
 
-The time arguments may be a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string, consistent with Node.js.
+The time arguments may be a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string.
 
 --------------------------
 ### stat
@@ -550,7 +608,7 @@ The options overload accepts:
 })
 ```
 
-`throwIfNoEntry` works like Node.js and only takes effect for synchronous (no callback)
+`throwIfNoEntry` only takes effect for synchronous (no callback)
 calls; the asynchronous form always throws.
 
 Example — inspect a text file created in a temporary directory:
@@ -618,7 +676,7 @@ The options overload accepts:
 })
 ```
 
-`throwIfNoEntry` works like Node.js and only takes effect for synchronous (no callback)
+`throwIfNoEntry` only takes effect for synchronous (no callback)
 calls; the asynchronous form always throws.
 
 --------------------------
@@ -654,7 +712,7 @@ Returns:
 * [Stat](../../object/ifs/Stat.md), the basic information of the file
 
 fd may be an integer descriptor or a [FileHandle](../../object/ifs/FileHandle.md) [object](../../object/ifs/object.md); both address the same open file.
-The options overload accepts an [object](../../object/ifs/object.md) for Node.js compatibility; no option is effective yet.
+The options overload accepts an [object](../../object/ifs/object.md); no option is effective yet.
 
 --------------------------
 **Queries the basic information of the given file**
@@ -671,7 +729,7 @@ Parameters:
 Returns:
 * [Stat](../../object/ifs/Stat.md), the basic information of the file
 
-options currently has no effective option and is kept for Node.js compatibility only.
+options currently has no effective option and is reserved for future use.
 
 fd may be an integer descriptor or a [FileHandle](../../object/ifs/FileHandle.md) [object](../../object/ifs/object.md); both address the same open file.
 
@@ -734,7 +792,7 @@ Parameters:
 Returns:
 * Variant, the resolved absolute [path](path.md)
 
-Unfolds `.` and `..` segments and resolves every symbolic link, like Node.js; throws ENOENT
+Unfolds `.` and `..` segments and resolves every symbolic link; throws ENOENT
 when the [path](path.md) does not exist.
 
 The options overload accepts either an [encoding](encoding.md) string or:
@@ -872,7 +930,7 @@ Parameters:
 * atime: Variant, the last access time: a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string
 * mtime: Variant, the last modification time: a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string
 
-The time arguments may be a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string, consistent with Node.js.
+The time arguments may be a Date [object](../../object/ifs/object.md), a Unix timestamp in seconds, or a date string.
 
 fd may be an integer descriptor or a [FileHandle](../../object/ifs/FileHandle.md) [object](../../object/ifs/object.md); the times are applied to the file it addresses.
 
@@ -919,7 +977,7 @@ Parameters:
 * fd: Integer | [FileHandle](../../object/ifs/FileHandle.md), the file descriptor
 * len: Integer, the new size of the file, 0 by default
 
-Consistent with Node.js: a length of 0 empties the file, and negative values are treated as 0.
+A length of 0 empties the file, and negative values are treated as 0.
 
 fd may be an integer descriptor or a [FileHandle](../../object/ifs/FileHandle.md) [object](../../object/ifs/object.md); the file it addresses is resized.
 
@@ -937,7 +995,7 @@ Parameters:
 Returns:
 * (Number type, Number bsize, Number blocks, Number bfree, Number bavail, Number files, Number ffree), the file system information [object](../../object/ifs/object.md)
 
-The returned [object](../../object/ifs/object.md) contains the type, bsize, blocks, bfree, bavail, files and ffree fields, consistent with Node.js.
+The returned [object](../../object/ifs/object.md) contains the type, bsize, blocks, bfree, bavail, files and ffree fields.
 
 --------------------------
 ### readdir
@@ -1002,8 +1060,8 @@ The opts parameter supports the following options, or a string is used as the [e
 
 When withFileTypes is true an array of [DirEntry](../../object/ifs/DirEntry.md) objects is returned, otherwise an array of
 file names. A string [encoding](encoding.md) is equivalent to passing it in the options; 'buffer' returns
-an array of [Buffer](../../object/ifs/Buffer.md) objects, consistent with Node.js, but it cannot be combined with
-withFileTypes (an error is thrown, while Node.js returns Dirent objects with [Buffer](../../object/ifs/Buffer.md) names).
+an array of [Buffer](../../object/ifs/Buffer.md) objects, but it cannot be combined with
+withFileTypes (an error is thrown).
 With recursive set to true the entries of subdirectories are included as paths relative to
 the queried directory.
 
@@ -1037,12 +1095,12 @@ fs.rmSync(dir, {
 
 ```JavaScript
 static NArray fs.glob(String pattern,
-    Object opts = {}) async;
+    (String cwd, String exclude[], Boolean withFileTypes) opts = {}) async;
 ```
 
 Parameters:
 * pattern: String, the file name pattern
-* opts: Object, the options
+* opts: (String cwd, String exclude[], Boolean withFileTypes), the options; `cwd` sets the working directory, `exclude` lists
 
 Returns:
 * NArray, the file list
@@ -1053,6 +1111,7 @@ The opts parameter supports the following options:
 // fragment: options
 ({
     "cwd": "", // specify a different working directory, default to current directory
+    "exclude": [], // patterns to skip
     "withFileTypes": false // specify whether to return Dirent objects. Default: false
 })
 ```
@@ -1064,12 +1123,12 @@ The pattern supports the `*`, `?`, `**` and other wildcards; the absolute paths 
 
 ```JavaScript
 static NArray fs.glob(String patterns[],
-    Object opts = {}) async;
+    (String cwd, String exclude[], Boolean withFileTypes) opts = {}) async;
 ```
 
 Parameters:
 * patterns[]: String, the file name patterns
-* opts: Object, the options
+* opts: (String cwd, String exclude[], Boolean withFileTypes), the options; `cwd` sets the working directory, `exclude` lists
 
 Returns:
 * NArray, the file list
@@ -1080,6 +1139,7 @@ The opts parameter supports the following options:
 // fragment: options
 ({
     "cwd": "", // specify a different working directory, default to current directory
+    "exclude": [], // patterns to skip
     "withFileTypes": false // specify whether to return Dirent objects. Default: false
 })
 ```
@@ -1093,12 +1153,12 @@ given, the matches of relative patterns are returned relative to that directory.
 
 ```JavaScript
 static SeekableStream fs.createReadStream(String fname,
-    Object options = {}) async;
+    (String flags, Long start, Long end) options = {}) async;
 ```
 
 Parameters:
 * fname: String, the file name
-* options: Object, the read options
+* options: (String flags, Long start, Long end), the read options
 
 Returns:
 * [SeekableStream](../../object/ifs/SeekableStream.md), the file stream [object](../../object/ifs/object.md)
@@ -1122,12 +1182,12 @@ When start or end is given, the returned stream only covers the [start, end] ran
 
 ```JavaScript
 static SeekableStream fs.createWriteStream(String fname,
-    Object options = {}) async;
+    (String flags, Long start) options = {}) async;
 ```
 
 Parameters:
 * fname: String, the file name
-* options: Object, the write options, supporting flags ('w' by default)
+* options: (String flags, Long start), the write options, supporting flags ('w' by default)
 
 Returns:
 * [SeekableStream](../../object/ifs/SeekableStream.md), the file stream [object](../../object/ifs/object.md)
@@ -1193,7 +1253,7 @@ Returns:
 
 The same operation is available with a string-flags form taking an octal string mode and a
 string-flags form taking a numeric mode defaulting to 0666. `open` returns a [FileHandle](../../object/ifs/FileHandle.md) that
-wraps the descriptor; use read, write, fstat and close on it. Consistent with Node.js, the
+wraps the descriptor; use read, write, fstat and close on it. The
 [FileHandle](../../object/ifs/FileHandle.md) is not a [Stream](../../object/ifs/Stream.md), use createReadStream/createWriteStream for streams.
 
 --------------------------
@@ -1213,7 +1273,7 @@ Parameters:
 Returns:
 * [FileHandle](../../object/ifs/FileHandle.md), the file handle [object](../../object/ifs/object.md)
 
-mode may be a number or an octal string (such as '600', '0600', '0o600'), consistent with Node.js; an invalid mode throws.
+mode may be a number or an octal string (such as '600', '0600', '0o600'); an invalid mode throws.
 
 --------------------------
 **Opens a file descriptor**
@@ -1303,12 +1363,12 @@ The content is decoded as utf-8 and returned.
 
 ```JavaScript
 static Variant fs.readFile(FileHandle | String | Integer fname,
-    Object | String options = "") async;
+    (String encoding, String flag) options = {}) async;
 ```
 
 Parameters:
 * fname: [FileHandle](../../object/ifs/FileHandle.md) | String | Integer, the file to read
-* options: Object | String, the decoding or the read options
+* options: (String [encoding](encoding.md), String flag), the decoding or the read options
 
 Returns:
 * Variant, the file content
@@ -1343,12 +1403,29 @@ fs.rmSync(dir, {
 ```
 
 An [encoding](encoding.md) string is empty by default, nothing is decoded and a [Buffer](../../object/ifs/Buffer.md) [object](../../object/ifs/object.md) is returned;
-when an [encoding](encoding.md) is given, the decoded string is returned. Consistent with Node.js: a file
+when an [encoding](encoding.md) is given, the decoded string is returned. A file
 descriptor is not closed after reading, and reading starts at the current position of the
 descriptor and advances it.
 
 fname may be the file name, an integer file descriptor, or a [FileHandle](../../object/ifs/FileHandle.md) [object](../../object/ifs/object.md).
 options may be the decoding string, or the read options [object](../../object/ifs/object.md); a descriptor read with an options [object](../../object/ifs/object.md) defaults to utf8, the other forms return a [Buffer](../../object/ifs/Buffer.md) unless an [encoding](encoding.md) is given.
+
+--------------------------
+**Reads a file and decodes it with an [encoding](encoding.md) label**
+
+```JavaScript
+static Variant fs.readFile(FileHandle | String | Integer fname,
+    String options = "") async;
+```
+
+Parameters:
+* fname: [FileHandle](../../object/ifs/FileHandle.md) | String | Integer, the file name or descriptor
+* options: String, the [encoding](encoding.md) label
+
+Returns:
+* Variant, returns the file content
+
+The string form is the [encoding](encoding.md); an empty label returns a [Buffer](../../object/ifs/Buffer.md).
 
 --------------------------
 ### readLines
@@ -1442,13 +1519,13 @@ The file is opened for overwriting; existing content is truncated.
 ```JavaScript
 static Integer fs.writeFile(FileHandle | String | Integer fname,
     Buffer | String data,
-    Object | String opt = "utf8") async;
+    (String encoding, String flag, Integer mode) opt = {}) async;
 ```
 
 Parameters:
 * fname: [FileHandle](../../object/ifs/FileHandle.md) | String | Integer, the file to write
 * data: [Buffer](../../object/ifs/Buffer.md) | String, the data to write
-* opt: Object | String, the [encoding](encoding.md) of text data or the write options
+* opt: (String [encoding](encoding.md), String flag, Integer mode), the [encoding](encoding.md) of text data or the write options
 
 Returns:
 * Integer, the number of bytes actually written
@@ -1484,11 +1561,30 @@ fs.rmSync(dir, {
 });
 ```
 
-A file descriptor ignores the options [object](../../object/ifs/object.md) and encodes text data as utf8. Unlike Node.js,
-which writes at the current position of a descriptor, the fibjs descriptor form seeks to the
+A file descriptor ignores the options [object](../../object/ifs/object.md) and encodes text data as utf8; the descriptor form seeks to the
 beginning and truncates the file first.
 
 fname may be the file name, an integer file descriptor, or a [FileHandle](../../object/ifs/FileHandle.md) [object](../../object/ifs/object.md).
+
+--------------------------
+**Writes a file with string data encoded by a label**
+
+```JavaScript
+static Integer fs.writeFile(FileHandle | String | Integer fname,
+    Buffer | String data,
+    String opt = "utf8") async;
+```
+
+Parameters:
+* fname: [FileHandle](../../object/ifs/FileHandle.md) | String | Integer, the file name or descriptor
+* data: [Buffer](../../object/ifs/Buffer.md) | String, the data to write
+* opt: String, the [encoding](encoding.md) label
+
+Returns:
+* Integer, the number of bytes written
+
+The string form is the [encoding](encoding.md) used for string data; the open flag is 'w'
+and the mode is 0o666.
 
 --------------------------
 ### appendFile
@@ -1497,13 +1593,13 @@ fname may be the file name, an integer file descriptor, or a [FileHandle](../../
 ```JavaScript
 static Integer fs.appendFile(FileHandle | String | Integer fname,
     Buffer | String data,
-    Object | String options = "") async;
+    (String encoding, String flag, Integer mode) options = {}) async;
 ```
 
 Parameters:
 * fname: [FileHandle](../../object/ifs/FileHandle.md) | String | Integer, the file to append to
 * data: [Buffer](../../object/ifs/Buffer.md) | String, the data to write
-* options: Object | String, the [encoding](encoding.md) or the write options
+* options: (String [encoding](encoding.md), String flag, Integer mode), the [encoding](encoding.md) or the write options
 
 Returns:
 * Integer, the number of bytes actually written
@@ -1519,9 +1615,29 @@ The file is created when it does not exist. options is the [encoding](encoding.m
 })
 ```
 
-Consistent with Node.js, `flag` defaults to 'a' (append) and may be 'w'/'wx'/'ax' and so on. The [encoding](encoding.md) of an options [object](../../object/ifs/object.md) only validates the label, the data is appended as it is; a file descriptor ignores the options [object](../../object/ifs/object.md) and appends string data as utf8, at the current position of the descriptor rather than necessarily at the end of the file.
+`flag` defaults to 'a' (append) and may be 'w'/'wx'/'ax' and so on. The [encoding](encoding.md) of an options [object](../../object/ifs/object.md) only validates the label, the data is appended as it is; a file descriptor ignores the options [object](../../object/ifs/object.md) and appends string data as utf8, at the current position of the descriptor rather than necessarily at the end of the file.
 
 fname may be the file name, an integer file descriptor, or a [FileHandle](../../object/ifs/FileHandle.md) [object](../../object/ifs/object.md).
+
+--------------------------
+**Appends to a file with string data encoded by a label**
+
+```JavaScript
+static Integer fs.appendFile(FileHandle | String | Integer fname,
+    Buffer | String data,
+    String options = "") async;
+```
+
+Parameters:
+* fname: [FileHandle](../../object/ifs/FileHandle.md) | String | Integer, the file name or descriptor
+* data: [Buffer](../../object/ifs/Buffer.md) | String, the data to append
+* options: String, the [encoding](encoding.md) label
+
+Returns:
+* Integer, the number of bytes appended
+
+The string form is the [encoding](encoding.md) used for string data; the open flag is 'a'
+and the mode is 0o666.
 
 --------------------------
 ### setZipFS
@@ -1631,12 +1747,12 @@ filename may be null when the platform does not report it; it is called for ever
 
 ```JavaScript
 static FSWatcher fs.watch(String fname,
-    Object options);
+    (Boolean persistent, Boolean recursive, String encoding) options);
 ```
 
 Parameters:
 * fname: String, the file to watch
-* options: Object, the watch options
+* options: (Boolean persistent, Boolean recursive, String [encoding](encoding.md)), the watch options
 
 Returns:
 * [FSWatcher](../../object/ifs/FSWatcher.md), the [FSWatcher](../../object/ifs/FSWatcher.md) [object](../../object/ifs/object.md)
@@ -1648,13 +1764,13 @@ The options (persistent, recursive, [encoding](encoding.md)) are described on th
 
 ```JavaScript
 static FSWatcher fs.watch(String fname,
-    Object options,
+    (Boolean persistent, Boolean recursive, String encoding) options,
     Function(String eventType, String | Buffer filename) callback);
 ```
 
 Parameters:
 * fname: String, the file to watch
-* options: Object, the watch options
+* options: (Boolean persistent, Boolean recursive, String [encoding](encoding.md)), the watch options
 * callback: Function(String eventType, String | [Buffer](../../object/ifs/Buffer.md) filename), `(evtType: 'change' | 'rename', filename: string) => any` the handler called when the file changes
 
 Returns:
@@ -1695,7 +1811,7 @@ The options [object](../../object/ifs/object.md) supports:
 // fragment: options
 ({
     "persistent": true, // keep the process running while files are watched
-    "bigint": false, // accepted for Node.js compatibility, not implemented
+    "bigint": false, // accepted, not implemented
     "interval": 5007 // poll period in milliseconds. Default: 5007
 })
 ```
@@ -1707,13 +1823,13 @@ An interval smaller than 20 milliseconds falls back to the default.
 
 ```JavaScript
 static StatsWatcher fs.watchFile(String fname,
-    Object options,
+    (Boolean persistent, Boolean bigint, Integer interval) options,
     Function(Stat curStats, Stat prevStats) callback);
 ```
 
 Parameters:
 * fname: String, the file to watch
-* options: Object, the watch options
+* options: (Boolean persistent, Boolean bigint, Integer interval), the watch options
 * callback: Function([Stat](../../object/ifs/Stat.md) curStats, [Stat](../../object/ifs/Stat.md) prevStats), `(curStats: Stats, prevStats: Stats) => any` the handler called when the stats of the file change
 
 Returns:

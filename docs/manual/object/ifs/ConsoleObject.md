@@ -19,11 +19,12 @@ Concepts:
 - **Filtering**: the [global](../../module/ifs/global.md) `console.loglevel` applies to every instance. For a
   debug logger the section must additionally be listed in NODE_DEBUG for INFO
   and DEBUG records; WARN and above are written even when the section is
-  disabled, while Node.js drops every level of a disabled debug logger.
-- **Node.js differences**: there is no `print`, `assert`, `count`, `countReset`,
-  `timeLog`, `group`, `groupEnd` or `dirxml` on this [object](object.md); `operator(...)`
-  makes the [object](object.md) callable as a debug logger, which Node.js provides for
-  [util.debuglog](../../module/ifs/util.md#debuglog) but not for [console.Console](../../module/ifs/console.md#Console).
+  disabled, while disabled levels are dropped.
+- **Members that do not exist**: there is no `print`, `assert` or `dirxml` on this
+  [object](object.md); `operator(...)` makes the [object](object.md) callable as a debug logger. `count`,
+  `countReset`, `timeLog`, `group`, `groupCollapsed` and `groupEnd` are provided, and
+  their counters/indentation belong to the instance (the [module](../../module/ifs/module.md)-level `console` keeps
+  its own, [process](../../module/ifs/process.md)-wide, table).
 
 Obtained from:
 
@@ -90,7 +91,7 @@ digraph {
     node [fontname="Helvetica,sans-Serif", fontsize=10, shape="record", style="filled", fillcolor="white"];
 
     object [tooltip="object", URL="object.md", label="{object|toString()\ltoJSON()\l}"];
-    ConsoleObject [tooltip="ConsoleObject", fillcolor="lightgray", id="me", label="{ConsoleObject|new ConsoleObject()\l|section\lenabled\l|operator()\llog()\ldebug()\linfo()\lnotice()\lwarn()\lwarning()\lerror()\lcrit()\lcritical()\lalert()\ltrace()\ldir()\ltable()\ltime()\ltimeElapse()\ltimeEnd()\l}"];
+    ConsoleObject [tooltip="ConsoleObject", fillcolor="lightgray", id="me", label="{ConsoleObject|new ConsoleObject()\l|section\lenabled\l|operator()\llog()\ldebug()\linfo()\lnotice()\lwarn()\lwarning()\lerror()\lcrit()\lcritical()\lalert()\ltrace()\ldir()\ltable()\ltime()\ltimeElapse()\ltimeEnd()\ltimeLog()\lcount()\lcountReset()\lgroup()\lgroupCollapsed()\lgroupEnd()\l}"];
 
     object -> ConsoleObject [dir=back];
 }
@@ -127,7 +128,7 @@ such as an [io](../../module/ifs/io.md) stream; when `err` is omitted, null or u
 to `out`, otherwise it must be writable too. When the single argument is an
 [object](object.md) without a `write()` method it is read as an options [object](object.md) with
 `stdout` and `stderr` properties, where `stdout` is required and `stderr`
-defaults to `out`. Invalid arguments throw Error 20024, for example
+defaults to `out`. Invalid arguments throw ERR_INVALID_STATE, for example
 "ConsoleObject: stdout must have a write() method." or "ConsoleObject:
 options.stdout is required.". Each record is the formatted text plus a
 newline, written synchronously; the [global](../../module/ifs/global.md) logging system is not used.
@@ -182,8 +183,7 @@ A section is enabled when it appears, case-insensitively, as a
 comma-separated entry of NODE_DEBUG; the value is re-checked for every
 record and is always true for a stream [console](../../module/ifs/console.md) with an empty section. When
 the section is disabled INFO and DEBUG records are dropped while WARN and
-above are still written; Node.js drops every level of a disabled debug
-logger.
+above are still written.
 
 Example:
 
@@ -207,7 +207,7 @@ Parameters:
 Calling the [object](object.md) itself, `logger('message')` or `logger('%s', value)`, is
 equivalent to `debug(...)`: the record is written at DEBUG(7) and filtered
 by the [global](../../module/ifs/global.md) loglevel. `util.debuglog(section)` returns such a callable
-logger, which is how Node.js code normally uses it.
+logger.
 
 Example:
 
@@ -279,7 +279,7 @@ ConsoleObject.info(...args);
 Parameters:
 * args: ..., optional argument list
 
-Identical to `log`; the name follows the Node.js [console](../../module/ifs/console.md) surface. Level
+Identical to `log`. Level
 INFO(6).
 
 --------------------------
@@ -294,8 +294,7 @@ Parameters:
 * args: ..., optional argument list
 
 Records a normal but significant message; less severe than WARN and more
-important than INFO. Level NOTICE(5); this is a fibjs extension, Node.js has
-no [console.notice](../../module/ifs/console.md#notice).
+important than INFO. Level NOTICE(5); this is an extension.
 
 --------------------------
 ### warn
@@ -310,8 +309,7 @@ Parameters:
 
 Warning messages go to the stderr writable [object](object.md) because WARN(4) is one of
 the error levels; for a debug logger the section prefix is added. Accepts
-the printf-like template of `log`. Node.js [console.warn](../../module/ifs/console.md#warn) also writes to
-stderr.
+the printf-like template of `log`.
 
 Example:
 
@@ -339,7 +337,7 @@ Parameters:
 * args: ..., optional argument list
 
 Identical to `warn`; kept as a separate name for code that reads better
-with the long form. Node.js has no [console.warning](../../module/ifs/console.md#warning).
+with the long form.
 
 --------------------------
 ### error
@@ -353,8 +351,7 @@ Parameters:
 * args: ..., optional argument list
 
 Records an error and writes it to the stderr [object](object.md); for a debug logger the
-section prefix is added. Level ERROR(3). Node.js [console.error](../../module/ifs/console.md#error) also writes
-to stderr.
+section prefix is added. Level ERROR(3).
 
 --------------------------
 ### crit
@@ -382,7 +379,7 @@ Parameters:
 * args: ..., optional argument list
 
 Records a critical condition and writes it to the stderr [object](object.md); identical
-to `crit`. Level CRIT(2); Node.js has no [console.critical](../../module/ifs/console.md#critical).
+to `crit`. Level CRIT(2).
 
 --------------------------
 ### alert
@@ -396,8 +393,7 @@ Parameters:
 * args: ..., optional argument list
 
 Records the most severe condition at ALERT(1); it is the highest severity
-level, meant for conditions that need immediate action. Node.js has no
-[console.alert](../../module/ifs/console.md#alert).
+level, meant for conditions that need immediate action.
 
 --------------------------
 ### trace
@@ -486,12 +482,12 @@ console.log(out.readAll().toString().includes('alpha')); // true
 
 ```JavaScript
 ConsoleObject.table(Value obj,
-    Array fields);
+    String fields[]);
 ```
 
 Parameters:
 * obj: Value, the [object](object.md) to display
-* fields: Array, the fields to display
+* fields[]: String, the fields to display
 
 Same as `table(Value obj)`, but only the columns listed in `fields` are
 shown, in that order; the `(index)` column is always kept and a missing
@@ -543,6 +539,144 @@ Parameters:
 Outputs `label: <elapsed>ms` at INFO level to the stdout [object](object.md) and removes
 the timer from the instance. An unknown label measures from zero and prints
 a huge value without warning.
+
+--------------------------
+### timeLog
+**Prints the value of an instance timer without stopping it, plus extra data**
+
+```JavaScript
+ConsoleObject.timeLog(String label = "time",
+    ...args);
+```
+
+Parameters:
+* label: String, the timer label, defaults to "time"
+* args: ..., additional values printed after the elapsed time
+
+Same as `timeElapse`, with the remaining arguments appended to the line: the
+timer keeps running, so it can be sampled repeatedly before `timeEnd`. This is
+the Node.js `console.timeLog` name for the fibjs `timeElapse` behaviour.
+
+Example — sample a running timer with context:
+
+```JavaScript
+const {
+    Console
+} = require('console');
+
+const c = new Console(process.stdout);
+c.time('import');
+c.timeLog('import', 'phase 1'); // import: <elapsed>ms phase 1
+c.timeEnd('import');
+```
+
+--------------------------
+### count
+**Increments the counter under a label and prints it**
+
+```JavaScript
+ConsoleObject.count(String label = "default");
+```
+
+Parameters:
+* label: String, the counter label, defaults to "default"
+
+Stores the count on the instance, so two Console objects keep separate
+counters, and writes `label: <count>` at INFO level. The default label is
+`"default"`.
+
+Example — count the occurrences of a branch:
+
+```JavaScript
+const {
+    Console
+} = require('console');
+
+const c = new Console(process.stdout);
+c.count('items'); // items: 1
+c.count('items'); // items: 2
+```
+
+--------------------------
+### countReset
+**Resets the counter under a label**
+
+```JavaScript
+ConsoleObject.countReset(String label = "default");
+```
+
+Parameters:
+* label: String, the counter label, defaults to "default"
+
+Removes the instance counter, so the next `count` with the same label prints
+1. Resetting an unknown label prints a warning at WARN level, matching Node.js.
+
+Example — restart a counter:
+
+```JavaScript
+const {
+    Console
+} = require('console');
+
+const c = new Console(process.stdout);
+c.count('items'); // items: 1
+c.countReset('items');
+c.count('items'); // items: 1
+```
+
+--------------------------
+### group
+**Increases the indentation and prints the arguments**
+
+```JavaScript
+ConsoleObject.group(...args);
+```
+
+Parameters:
+* args: ..., the values printed as the group heading
+
+Outputs the arguments at INFO level and adds two columns to the indentation of
+every following line, which lasts until the matching `groupEnd`. The indentation
+state belongs to the instance, so two Console objects do not share it.
+
+Example — indent a block of output:
+
+```JavaScript
+const {
+    Console
+} = require('console');
+
+const c = new Console(process.stdout);
+c.group('request');
+c.log('path: /');
+c.groupEnd();
+```
+
+--------------------------
+### groupCollapsed
+**Increases the indentation without collapsing the group**
+
+```JavaScript
+ConsoleObject.groupCollapsed(...args);
+```
+
+Parameters:
+* args: ..., the values printed as the group heading
+
+Identical to `group`: fibjs has no collapsible [console](../../module/ifs/console.md), so the two members
+behave the same.
+
+--------------------------
+### groupEnd
+**Decreases the indentation by one level**
+
+```JavaScript
+ConsoleObject.groupEnd();
+```
+
+The counterpart of `group`/`groupCollapsed`; at indentation zero the call does
+nothing. Node.js prints a warning in that case, which this implementation does
+not.
 
 --------------------------
 ### toString

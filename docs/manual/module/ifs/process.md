@@ -37,7 +37,7 @@ Concepts:
   terminates the process), and a `SIGINT`/`SIGTERM` without a listener terminates with
   code 1 as well. On Windows the [console](console.md) control events are mapped to `SIGINT`.
 - **Arguments and environment**: `argv` holds the runner [path](path.md), the script [path](path.md) and the
-  user arguments, while fibjs runtime options (such as `--no-js-thread-affinity`) are
+  user arguments, while fibjs runtime options (such as `--use-thread`) are
   removed and reported by `execArgv`. `env` is backed by the operating system environment
   instead of being a copy: reads, assignments, `delete`, `in` and `Object.keys` all reach
   the process environment, values are strings, assigning `undefined` unsets a variable,
@@ -49,18 +49,17 @@ Concepts:
   these streams.
 - **Parent-child IPC**: only a child started with an IPC channel ([child_process.fork](child_process.md#fork), or
   `stdio: 'ipc'`) receives NODE_CHANNEL_FD and with it `send`, `connected` and
-  `disconnect`; in any other process the three members are `undefined`, matching Node.js.
+  `disconnect`; in any other process the three members are `undefined`.
   Messages are JSON-encoded and newline-framed, and a child reads
   them lazily once a `message` listener is registered, so an IPC child without such a
   listener is not kept alive by the channel.
-- **Node.js differences**: `uptime` measures the system uptime, not the time since the
-  process started; `version`/`versions` describe fibjs (the bundled Node-API version is
+- **Fields with a specific meaning**: `uptime` measures the system uptime, not the time since the
+  process started; `version`/`versions` describe the runtime (the bundled Node-API version is
   `versions.napi`); `release.name` stays `'node'` for compatibility and
-  `release.venderUrl` is a fibjs extension; `title` is writable but does not change the
+  `release.venderUrl` is an extension; `title` is writable but does not change the
   operating system process name; `binding` is an internal compatibility shim;
   `getuid`/`getgid` return 0 and `setuid`/`setgid` do nothing on Windows. `emitWarning`
-  is dropped silently when no `warning` listener is attached, while Node.js prints it to
-  stderr.
+  is dropped silently when no `warning` listener is attached.
 
 Import:
 
@@ -205,7 +204,7 @@ Returns:
 
 The mask removes permission bits from newly created files and directories. A string
 mask is read as an octal number ("0664" and "664" are the same); any character
-outside '0'-'7' makes the call throw Error 20024 ("process: invalid octal string"),
+outside '0'-'7' makes the call throw ERR_INVALID_STATE ("process: invalid octal string"),
 while a numeric mask is used as it is. The previous mask is returned and the new mask
 applies to the whole process.
 
@@ -228,21 +227,20 @@ write bits, so every mask reads back as 0o600.
 **Returns the system high-resolution time; this time is unrelated to the current time and is only used for high-precision timing**
 
 ```JavaScript
-static Array process.hrtime(Array diff = []);
+static Long process.hrtime(Long diff[] = []);
 ```
 
 Parameters:
-* diff: Array, the initial time to compare against
+* diff[]: Long, the initial time to compare against
 
 Returns:
-* Array, returns the measured time in the format [seconds, nanoseconds]
+* Long, returns the measured time in the format [seconds, nanoseconds]
 
 The result is a two-element array `[seconds, nanoseconds]` from a monotonic clock that
 starts at system boot, so it never jumps when the wall clock is adjusted. Pass a
 previous result as diff to get the elapsed time; only an array of exactly two elements
 is subtracted, other arrays are ignored, and a value that is not an array throws a type
-error. `hrtime.bigint()` returns the same clock as one BigInt number of nanoseconds,
-matching Node.js.
+error. `hrtime.bigint()` returns the same clock as one BigInt number of nanoseconds.
 
 --------------------------
 ### exit
@@ -305,11 +303,10 @@ First the dynamic library is opened with flags (the default is 1, i.e. [os.const
 A Node-API extension exports napi_register_module_v1; the exports [object](../../object/ifs/object.md) registered by this function is written to module.exports, and requiring a .node file ultimately goes through this [path](path.md) as well.
 
 Compatibility notes:
-- By default fibjs pins all JS of an isolate to one dedicated OS thread, which is consistent with Node.js's contract that "one napi_env corresponds to one OS thread";
+- fibjs pins all JS of an isolate to one dedicated OS thread, which is the Node-API contract that "one napi_env corresponds to one OS thread";
   therefore extensions that cache class constructors or runtime handles in thread-local storage (TLS) when the [module](module.md) is loaded work correctly;
-- When started with --no-js-thread-affinity, the isolate's JS fibers are scheduled back on the shared thread pool, and extensions that rely on TLS may fail randomly;
 - If an extension uses napi_tsfn_blocking on a full threadsafe function inside a callback coming from JS, it blocks the isolate's only
-  JS thread, while draining that queue also requires this thread, resulting in self-deadlock; Node.js's single-threaded event loop has the same limitation.
+  JS thread, while draining that queue also requires this thread, resulting in self-deadlock; a single-threaded event loop has the same limitation.
 
 --------------------------
 ### chdir
@@ -402,7 +399,7 @@ Returns:
 * Number, returns a numeric value representing the time
 
 The value is the uptime of the operating system counted by the monotonic clock, not
-the time since the fibjs process started as in Node.js, so a freshly started process
+the time since the process started, so a freshly started process
 can already report a very large number. Use `hrtime` for elapsed time inside the
 process.
 
@@ -411,19 +408,18 @@ process.
 **Queries the time spent by the current process in user and system code, in microseconds (one millionth of a second)**
 
 ```JavaScript
-static (Number user, Number system) process.cpuUsage(Object previousValue = {});
+static (Number user, Number system) process.cpuUsage((Number user, Number system) previousValue = {});
 ```
 
 Parameters:
-* previousValue: Object, specifies the time of the previous query
+* previousValue: (Number user, Number system), specifies the time of the previous query
 
 Returns:
 * (Number user, Number system), returns the time report
 
 The result is cumulative and has `user` and `system` fields; pass a previous result as
 previousValue to receive the difference since then. Both fields of previousValue must
-be numbers, otherwise the call throws Error 20005. Node.js reports the same units, so
-the values are portable.
+be numbers, otherwise the call throws Error 20005.
 
 The report is generated similar to the following:
 
@@ -444,11 +440,11 @@ Where:
 **Queries the memory usage report of the current process**
 
 ```JavaScript
-static Object process.memoryUsage();
+static (Number rss, Number heapTotal, Number heapUsed, Number external, Object nativeObjects, Number ExtStrings) process.memoryUsage();
 ```
 
 Returns:
-* Object, returns the memory report
+* (Number rss, Number heapTotal, Number heapUsed, Number external, Object nativeObjects, Number ExtStrings), returns the memory report
 
 All values are in bytes:
 - rss returns the physical memory currently occupied by the process
@@ -458,8 +454,7 @@ All values are in bytes:
 - nativeObjects returns an [object](../../object/ifs/object.md) counting the live native objects by class name
 - ExtStrings returns the number of external strings currently alive
 
-Node.js returns rss/heapTotal/heapUsed/external/arrayBuffers, so `nativeObjects` and
-`ExtStrings` are fibjs extensions and `arrayBuffers` is not provided.
+`nativeObjects` and `ExtStrings` are extensions of the runtime and `arrayBuffers` is not provided.
 
 The report is generated similar to the following:
 
@@ -476,6 +471,34 @@ The report is generated similar to the following:
 ```
 
 --------------------------
+### constrainedMemory
+**Reports the memory limit of the current process**
+
+```JavaScript
+static Number process.constrainedMemory();
+```
+
+Returns:
+* Number, the memory limit in bytes, 2^64 when there is none
+
+The value is the memory limit the process runs under, read from the cgroup
+it belongs to, and it is the number to compare against when deciding how
+much work fits. A process without a limit reports 2^64 - the value doubles
+represent exactly, and the same answer Node.js gives - because there is no
+finite limit to report and 0 would read as "no memory at all".
+
+Only a cgroup limit is read: a plain process outside any container has none,
+so it reports 2^64 rather than the physical memory of the machine.
+
+Example — log the limit next to the current usage:
+
+```JavaScript
+const process = require('process');
+
+console.log(process.constrainedMemory()); // 18446744073709552000, no limit
+```
+
+--------------------------
 ### resourceUsage
 **Queries the resource usage report of the current process**
 
@@ -489,7 +512,7 @@ Returns:
 The report maps the operating system rusage counters: CPU times are in microseconds,
 maxRSS is in kilobytes on Linux and in bytes on macOS/BSD (the unit of the underlying
 rusage), and the remaining counters are plain numbers. Fields the kernel does not
-expose are 0 (marked below). The field names match Node.js resourceUsage(); only the
+expose are 0 (marked below); only the
 maxRSS unit follows the platform as described above.
 
 resourceUsage generates results similar to the following:
@@ -562,7 +585,7 @@ Returns:
 `'process'` returns the process [module](module.md) itself, `'[EventEmitter](../../object/ifs/EventEmitter.md)'` and `'[Buffer](../../object/ifs/Buffer.md)'` return
 those classes, and any other name is looked up among the registered native modules
 (for example `'[fs](fs.md)'` or `'[net](net.md)'`); an unknown name returns undefined. This is an internal
-compatibility shim, not the Node.js [process.binding](process.md#binding) API.
+compatibility shim.
 
 --------------------------
 ### getBuiltinModule
@@ -580,8 +603,7 @@ Returns:
 
 Built-in ids may be given with or without the `node:` prefix; `fibjs:` is accepted as
 well, and sub-[path](path.md) modules such as `[path](path.md)/posix`, `[fs](fs.md)/promises` or `stream/web` resolve
-too. The returned [object](../../object/ifs/object.md) is identical to the one require(id) returns (Node.js
-compatibility, v22.3 and later).
+too. The returned [object](../../object/ifs/object.md) is identical to the one require(id) returns.
 
 Example — the result is the same [object](../../object/ifs/object.md) require returns:
 
@@ -636,8 +658,7 @@ Parameters:
 
 Only a privileged process can change its group id; when the underlying call fails
 (for example without the required privileges) the error is ignored and the ids stay
-unchanged, unlike Node.js which reports the failure. On Windows the call does
-nothing.
+unchanged. On Windows the call does nothing.
 
 --------------------------
 ### setuid
@@ -652,7 +673,7 @@ Parameters:
 
 Only a privileged process can change its user id; when the underlying call fails
 (for example without the required privileges) the error is ignored and the ids stay
-unchanged, unlike Node.js which reports the failure. On Windows the call does
+unchanged. On Windows the call does
 nothing.
 
 --------------------------
@@ -670,8 +691,7 @@ Parameters:
 
 A string warning is wrapped in an Error, while any other non-Error value throws Error
 20003. The warning is delivered asynchronously to the `warning` listeners of the
-process [object](../../object/ifs/object.md); without a listener it is dropped silently, whereas Node.js prints it
-to stderr. options may be omitted, and it supports the following properties:
+process [object](../../object/ifs/object.md); without a listener it is dropped silently. options may be omitted, and it supports the following properties:
 
 ```JavaScript
 // fragment: options
@@ -733,8 +753,8 @@ Parameters:
 
 pid is an operating system process id; signal is a number or a signal name such as
 'SIGTERM' (the default), 'SIGKILL' or 'SIGUSR1'. Signal 0 only checks whether the
-process exists. An unknown name throws Error 20024 ("process: Unknown signal: ..."),
-and a failed delivery also throws Error 20024 with the operating system message. On
+process exists. An unknown name throws ERR_INVALID_STATE ("process: Unknown signal: ..."),
+and a failed delivery also throws ERR_INVALID_STATE with the operating system message. On
 Windows only the signals the platform can emulate (SIGINT/SIGTERM/SIGKILL and 0)
 work, and the pid must be positive.
 
@@ -747,7 +767,7 @@ console.log(process.kill(process.pid, 0)); // undefined, the signal was sent
 try {
     process.kill(process.pid, 'NOT_A_SIGNAL');
 } catch (e) {
-    console.log(e.number, e.message); // 20024 process: Unknown signal: NOT_A_SIGNAL
+    console.log(e.number, e.message); // ERR_INVALID_STATE process: Unknown signal: NOT_A_SIGNAL
 }
 ```
 
@@ -761,7 +781,7 @@ static process.disconnect();
 
 Available only in a child with an IPC channel. The `disconnect` event is emitted,
 `connected` becomes false and further `send` calls throw; calling it when no channel
-is open throws Error 20024. The child itself keeps running after the channel closes.
+is open throws ERR_INVALID_STATE. The child itself keeps running after the channel closes.
 
 --------------------------
 ### send
@@ -777,7 +797,7 @@ Parameters:
 Available only in a child with an IPC channel; the message is JSON-encoded and
 newline-framed, so it must be JSON-serializable. The parent receives it as a `message`
 event. After `disconnect` (or in a process without a channel) the call throws Error
-20009 ("[process.send](process.md#send): IPC channel is not available.").
+20009 with code `ERR_IPC_CHANNEL_CLOSED` ("[process.send](process.md#send): IPC channel is not available.").
 
 ## Static Properties
         
@@ -802,8 +822,7 @@ static readonly String process.execArgv;
 ```
 
 The fibjs runtime options are extracted before `argv` is built, so they never appear
-there; the array is empty when the process was started without options. Node.js reports
-the Node.js options through the same property.
+there; the array is empty when the process was started without options.
 
 --------------------------
 ### version
@@ -813,9 +832,8 @@ the Node.js options through the same property.
 static readonly String process.version;
 ```
 
-The value carries a leading `v` (for example `v0.38.0-dev`) and describes fibjs, not
-Node.js; use `versions.node` for the bundled Node-API compatibility version, because a
-feature [test](test.md) based on Node.js version numbers is not portable here.
+The value carries a leading `v` (for example `v0.38.0-dev`) and describes the runtime;
+`versions.node` carries the bundled Node-API compatibility version.
 
 --------------------------
 ### versions
@@ -825,11 +843,51 @@ feature [test](test.md) based on Node.js version numbers is not portable here.
 static readonly Object process.versions;
 ```
 
-The [object](../../object/ifs/object.md) contains `fibjs`, `node` (the Node.js version of the bundled Node-API
+The [object](../../object/ifs/object.md) contains `fibjs`, `node` (the Node-API version of the bundled
 headers), `platform`, `arch`, `git` (release builds), the compiler
 (`clang`/`gcc`/`msvc`), `date`, `debug` (debug builds only), `modules`, `napi`, the
 `vender` [object](../../object/ifs/object.md) with the bundled library versions and `builtins` with the names of the
 embedded modules.
+
+--------------------------
+### features
+**Object, Returns the runtime capabilities as a read-only [object](../../object/ifs/object.md)**
+
+```JavaScript
+static readonly Object process.features;
+```
+
+The [object](../../object/ifs/object.md) mirrors Node.js `process.features`, so capability probes such as
+`'sea' in [process.features](process.md#features)` or `[process.features](process.md#features).[tls](tls.md)` work unchanged: every key
+Node.js documents is present and the value reports what this build actually
+provides. A probe written as `'x' in [process.features](process.md#features)` therefore never throws, and
+the keys that stand for an absent capability read `false` rather than `undefined`.
+
+The keys are:
+
+- `inspector` — whether an inspector can attach to the isolate;
+- `debug` — whether this is a debug build of fibjs;
+- `uv` — whether libuv drives the event loop (always true);
+- `ipv6` — whether the bundled libuv has IPv6 support;
+- `openssl_is_boringssl` — false, fibjs bundles OpenSSL proper;
+- `dtls` — whether Datagram TLS is offered (not implemented, false);
+- `quic` — whether QUIC is offered (not implemented, false);
+- `tls_alpn`, `tls_sni`, `tls_ocsp`, `[tls](tls.md)` — whether the bundled OpenSSL offers
+  ALPN, SNI and OCSP, and TLS itself;
+- `cached_builtins` — whether built-in modules are compiled once and cached;
+- `require_module` — whether `require()` can load an ES [module](module.md);
+- `typescript` — `'strip'`, `'transform'` or `false`, the TypeScript handling of
+  source files;
+- `sea` — whether this binary is a single executable application.
+
+Example — probe before using an optional capability:
+
+```JavaScript
+const features = process.features;
+
+if (features.typescript) console.log('typescript support:', features.typescript);
+if ('sea' in features && features.sea === true) console.log('single executable');
+```
 
 --------------------------
 ### execPath
@@ -867,8 +925,7 @@ static readonly String process.arch;
 
 Possible results are 'x64', 'ia32', 'arm', 'arm64', 'mips', 'mips64', 'ppc64',
 'riscv64' and 'loong64'. The value is the build target of the fibjs binary and matches
-`os.arch` and `versions.arch`; Node.js reports the same names for the architectures it
-supports.
+`os.arch` and `versions.arch`.
 
 --------------------------
 ### platform
@@ -880,7 +937,7 @@ static readonly String process.platform;
 
 Possible results are 'linux', 'win32', 'darwin', 'freebsd', 'android' (Android) and
 'ios' (iPhone); the value is the build target of the binary and matches `os.platform`
-and `versions.platform`. Node.js uses the same names for these platforms.
+and `versions.platform`.
 
 --------------------------
 ### release
@@ -890,10 +947,8 @@ and `versions.platform`. Node.js uses the same names for these platforms.
 static readonly(String name, String sourceUrl, String venderUrl) process.release;
 ```
 
-The [object](../../object/ifs/object.md) has three fields: `name` is always 'node' so that libraries probing the
-Node.js release keep working, `sourceUrl` points to the fibjs repository and
-`venderUrl` to the dependency mirror (a fibjs extension). Node.js exposes a different
-set of fields, so only `name` is portable.
+The [object](../../object/ifs/object.md) has three fields: `name` is always 'node', `sourceUrl` points to the fibjs
+repository and `venderUrl` to the dependency mirror (an extension).
 
 --------------------------
 ### pid
@@ -980,8 +1035,7 @@ static readonly Boolean process.connected;
 
 The property only exists in a child process started with an IPC channel (see
 [child_process.fork](child_process.md#fork) and the 'ipc' stdio type); it is true while the channel is open and
-false after `disconnect`. In any other process the member is undefined, as in
-Node.js.
+false after `disconnect`; in any other process the member is undefined.
 
 ## Constants
         
@@ -992,7 +1046,6 @@ Node.js.
 const process.title = "fibjs";
 ```
 
-The property is writable, but fibjs does not change the operating system process name
-when it is assigned, unlike Node.js where `process.title` renames the process; the
-initial value is 'fibjs'.
+The property is writable, but assigning it does not change the operating system process
+name; the initial value is 'fibjs'.
 

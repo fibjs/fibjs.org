@@ -13,12 +13,12 @@ Concepts:
 - **Timestamps**: mtime is the last modification time, atime the last access time, ctime the
   last status (inode) change time and birthtime the creation time. Each timestamp is exposed as
   a Date, as milliseconds since the Unix epoch (mtimeMs) and as the nanosecond part of the
-  timestamp (mtimeNs, 0-999999999). The Node.js `bigint` option is not implemented, so the Ns
+  timestamp (mtimeNs, 0-999999999). The `bigint` option is not implemented, so the Ns
   properties are always numbers and no epoch-nanosecond values are produced.
-- **name**: the base name of the queried [path](../../module/ifs/path.md) (a fibjs extension, Node.js Stats has no name);
+- **name**: the base name of the queried [path](../../module/ifs/path.md) (an extension);
   it is empty for objects that are not bound to a [path](../../module/ifs/path.md).
 - **Permissions**: isReadable/isWritable/isExecutable [test](../../module/ifs/test.md) the owner permission bits of mode,
-  not the effective access of the current user. isHidden/isMemory/isSocket are fibjs extensions;
+  not the effective access of the current user. isHidden/isMemory/isSocket are extensions;
   isMemory is true for entries served by the [zip](../../module/ifs/zip.md) VFS, whose mode-based type predicates are not
   populated.
 
@@ -119,7 +119,7 @@ readonly String Stat.name;
 ```
 
 The base name of the queried [path](../../module/ifs/path.md), for example 'report.txt' for '/data/report.txt'; empty
-when the [object](object.md) was not created from a [path](../../module/ifs/path.md). Not provided by Node.js Stats (fibjs extension).
+when the [object](object.md) was not created from a [path](../../module/ifs/path.md) (an extension).
 
 --------------------------
 ### dev
@@ -275,8 +275,8 @@ representations are independent objects and updating one does not change the oth
 readonly Long Stat.mtimeNs;
 ```
 
-Holds the sub-second nanosecond part (0-999999999) of the timestamp. Unlike Node.js this
-property is always available; the bigint option that would produce epoch-nanosecond values
+Holds the sub-second nanosecond part (0-999999999) of the timestamp; it is always
+available, and the bigint option that would produce epoch-nanosecond values
 is not implemented.
 
 --------------------------
@@ -387,8 +387,7 @@ Boolean Stat.isWritable();
 Returns:
 * Boolean, true if it is writable
 
-Tests the owner write bit (S_IWUSR) of mode, not the effective access of the current user;
-Node.js Stats has no such method.
+Tests the owner write bit (S_IWUSR) of mode, not the effective access of the current user.
 
 --------------------------
 ### isReadable
@@ -401,8 +400,7 @@ Boolean Stat.isReadable();
 Returns:
 * Boolean, true if it is readable
 
-Tests the owner read bit (S_IRUSR) of mode, not the effective access of the current user;
-Node.js Stats has no such method.
+Tests the owner read bit (S_IRUSR) of mode, not the effective access of the current user.
 
 --------------------------
 ### isExecutable
@@ -416,7 +414,7 @@ Returns:
 * Boolean, true if it is executable
 
 Tests the owner execute/search bit (S_IXUSR) of mode, not the effective access of the
-current user; Node.js Stats has no such method.
+current user.
 
 --------------------------
 ### isHidden
@@ -429,8 +427,7 @@ Boolean Stat.isHidden();
 Returns:
 * Boolean, true if it is hidden
 
-Hidden-file flag; on POSIX the flag is not populated, so dotfiles report false. fibjs
-extension, Node.js Stats has no such method.
+Hidden-file flag; on POSIX the flag is not populated, so dotfiles report false.
 
 --------------------------
 ### isBlockDevice
@@ -567,7 +564,7 @@ Returns:
 
 True when the entry is served by the [zip](../../module/ifs/zip.md) virtual file system ([fs.setZipFS](../../module/ifs/fs.md#setZipFS)) instead of the
 real file system; such entries have no populated type bits, so the other predicates report
-false. fibjs extension, Node.js Stats has no such method.
+false. This is an extension.
 
 --------------------------
 ### isSocket

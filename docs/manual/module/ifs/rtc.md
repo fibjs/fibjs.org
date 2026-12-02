@@ -9,8 +9,9 @@ Main capabilities:
   `RTCDataChannel` objects that carry `String` or `Buffer` messages;
 - **Signaling objects**: `RTCSessionDescription` and `RTCIceCandidate` hold the two [object](../../object/ifs/object.md) [types](types.md)
   exchanged during signaling;
-- **Incoming handshakes**: `listen()` binds the local mux port that accepts WebRTC handshakes
-  from peers whose connection is not established yet, and `stopListen()` releases it;
+- **Incoming handshakes**: `RTCListener` binds a UDP port, validates the incoming WebRTC
+  Direct credentials and creates the answering peer connection; several listeners may coexist
+  on different ports;
 - **Servers and tuning**: `startServer()` runs an embedded STUN/TURN server, `setSctpSettings()`
   tunes the [global](global.md) SCTP parameters and `loglevel` controls the library log.
 
@@ -169,26 +170,30 @@ pc1.createOffer()
     });
 ```
 
-Example 3 — bind and release the incoming-handshake listener:
+Example 3 — accept an incoming WebRTC Direct peer:
 
 ```JavaScript
 const rtc = require('rtc');
 
-rtc.listen(0, (binding) => {
-    console.log('incoming peer', binding.remote_ufrag);
+const listener = new rtc.RTCListener({
+    certPem: process.env.RTC_CERT_PEM,
+    keyPem: process.env.RTC_KEY_PEM
 });
-console.log('listening');
-rtc.stopListen(0);
-console.log('released');
+listener.on('connection', (ev) => {
+    ev.peerConnection.ondatachannel = (dcEv) => console.log('channel', dcEv.channel.label);
+});
+listener.listen(3222, '127.0.0.1');
+console.log('listening on', listener.address().port);
+// ...
+listener.close();
 ```
 
 Notes:
 
 - `RTCDataChannel` is not a member of the [module](module.md): obtain it from
   `RTCPeerConnection.createDataChannel()` or from the `datachannel` event.
-- `listen()` can be called only once per [process](process.md), only from the main isolate and only before the
-  first [RTCPeerConnection](../../object/ifs/RTCPeerConnection.md) is created; it holds the [process](process.md) alive until the matching
-  `stopListen()` call.
+- `RTCListener` holds the [process](process.md) alive while it is bound; `close()` releases the hold and
+  stops accepting, while connections accepted before the call keep running.
 - A connection with a remote description holds the [process](process.md) alive until `close()` is called; on a
   connection with nothing to negotiate, `createOffer()` never resolves and also holds the
   [process](process.md).
@@ -229,112 +234,28 @@ Wraps one of the two objects exchanged during signaling; `RTCPeerConnection.addI
 also accepts a plain [object](../../object/ifs/object.md) with the same `candidate` and `sdpMid` fields instead of an
 instance.
 
+--------------------------
+### RTCListener
+**The WebRTC Direct listener class, see [RTCListener](../../object/ifs/RTCListener.md)**
+
+```JavaScript
+RTCListener rtc.RTCListener;
+```
+
+One [RTCListener](../../object/ifs/RTCListener.md) owns one UDP port, one certificate and the admission policy for incoming
+WebRTC Direct connections; accepted peers are delivered as ready [RTCPeerConnection](../../object/ifs/RTCPeerConnection.md) objects.
+
 ## Static Methods
         
-### listen
-**binds a WebRTC listening service on the specified address and port**
-
-```JavaScript
-static rtc.listen(String bind_address,
-    Integer local_port,
-    Function(Object info) cb);
-```
-
-Parameters:
-* bind_address: String, binding address, empty to listen on all interfaces
-* local_port: Integer, local port, 0 to let the system choose one
-* cb: Function(Object info), callback invoked with the handshake metadata of an incoming peer
-
-A WebRTC session normally starts with a signaling exchange between two peers; `listen` binds
-the local UDP mux that receives WebRTC handshakes so that a peer whose connection is not
-established yet can be adopted before its transport is complete. The callback is invoked
-with an [object](../../object/ifs/object.md) carrying `local_ufrag`, `remote_ufrag`, `address` and `port`; the application
-then creates an [RTCPeerConnection](../../object/ifs/RTCPeerConnection.md) configured with the reported remote ufrag (see the
-`iceUfrag`/`icePwd` options) and answers the incoming session with a remote description of
-its own.
-
-The call binds the [process](process.md)-wide mux: it can be made only once, only before the first
-[RTCPeerConnection](../../object/ifs/RTCPeerConnection.md) is created and only from the main isolate. It holds the [process](process.md) alive
-until the matching `stopListen` call, so a program that listens must release the listener
-before it can exit. An empty bind_address listens on all interfaces and port 0 lets the
-system choose the port.
-
-Example — bind an ephemeral port and release it again:
-
-```JavaScript
-const rtc = require('rtc');
-
-rtc.listen(0, (binding) => {
-    console.log('incoming peer', binding.remote_ufrag);
-});
-console.log('listening');
-rtc.stopListen(0);
-console.log('released');
-```
-
-Throws 20024 when a PeerConnection was already created, when the mux is already bound, or
-when the address or port cannot be used.
-
---------------------------
-**binds a WebRTC listening service on the specified port**
-
-```JavaScript
-static rtc.listen(Integer local_port,
-    Function(Object info) cb);
-```
-
-Parameters:
-* local_port: Integer, local port
-* cb: Function(Object info), callback invoked with the handshake metadata of an incoming peer
-
-Equivalent to the three-argument overload with an empty bind address; see the first overload
-for the full description, the callback fields and the limitations.
-
---------------------------
-### stopListen
-**unbinds the WebRTC listening service and releases its hold on the [process](process.md)**
-
-```JavaScript
-static rtc.stopListen(String bind_address,
-    Integer local_port);
-```
-
-Parameters:
-* bind_address: String, binding address used by the listen call
-* local_port: Integer, local port used by the listen call
-
-Releases the listener created by `listen` and the [process](process.md) hold it installed; the call must
-use the same address and port as the matching `listen` call. Stopping a listener that was
-never bound is a silent no-op.
-
-The underlying mux is [process](process.md)-wide and its native teardown ignores the address and port, so
-only one listener exists at a time: a `stopListen` call made with a different port stops the
-listener while leaving the hold of the original `listen` call behind, and the [process](process.md) then
-cannot exit. Always release the listener with the exact address and port it was bound with.
-
---------------------------
-**unbinds the WebRTC listening service and releases its hold on the [process](process.md)**
-
-```JavaScript
-static rtc.stopListen(Integer local_port);
-```
-
-Parameters:
-* local_port: Integer, local port used by the listen call
-
-Equivalent to the two-argument overload with an empty bind address; see the first overload
-for the exact port matching rule.
-
---------------------------
 ### startServer
 **starts the embedded STUN/TURN server**
 
 ```JavaScript
-static rtc.startServer(Object config);
+static rtc.startServer((StringMap credentials, Integer maxAllocations, Integer maxPeers, String bindAddress, Integer port, Integer relayPortRangeBegin, Integer relayPortRangeEnd) config);
 ```
 
 Parameters:
-* config: Object, server configuration
+* config: ([StringMap](../../object/ifs/StringMap.md) credentials, Integer maxAllocations, Integer maxPeers, String bindAddress, Integer port, Integer relayPortRangeBegin, Integer relayPortRangeEnd), server configuration
 
 Starts a STUN/TURN server that other peers can use for NAT traversal; the call returns as
 soon as the server is created. There is no API to stop it: the server runs until the [process](process.md)
@@ -367,11 +288,11 @@ setTimeout(() => {}, 30000); // keep the process and the server alive
 **sets the WebRTC [global](global.md) SCTP parameters**
 
 ```JavaScript
-static rtc.setSctpSettings(Object settings);
+static rtc.setSctpSettings((Integer recvBufferSize, Integer sendBufferSize, Integer maxChunksOnQueue, Integer initialCongestionWindow, Integer maxBurst, Integer congestionControlModule, Integer delayedSackTimeMs, Integer minRetransmitTimeoutMs, Integer maxRetransmitTimeoutMs, Integer initialRetransmitTimeoutMs, Integer maxRetransmitAttempts, Integer heartbeatIntervalMs) settings);
 ```
 
 Parameters:
-* settings: Object, SCTP parameters
+* settings: (Integer recvBufferSize, Integer sendBufferSize, Integer maxChunksOnQueue, Integer initialCongestionWindow, Integer maxBurst, Integer congestionControlModule, Integer delayedSackTimeMs, Integer minRetransmitTimeoutMs, Integer maxRetransmitTimeoutMs, Integer initialRetransmitTimeoutMs, Integer maxRetransmitAttempts, Integer heartbeatIntervalMs), SCTP parameters
 
 Applies the [process](process.md)-wide SCTP parameters of the underlying library. The settings take effect
 immediately for new connections and do not change connections that already exist. Every
@@ -415,7 +336,7 @@ static String rtc.loglevel;
 
 Gets or sets the log level of the underlying WebRTC library; the new level takes effect
 immediately. The following levels are accepted: `none` (the default, no output), `error`,
-`warning`, `info`, `debug`, `verbose` and `fatal`. An unknown value throws 20024 and leaves
+`warning`, `info`, `debug`, `verbose` and `fatal`. An unknown value throws ERR_INVALID_STATE and leaves
 the previous level unchanged.
 
 Example — raise the level, then reject an unknown value:

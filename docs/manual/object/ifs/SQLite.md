@@ -26,8 +26,85 @@ Concepts:
 - **Transactions**: begin uses `BEGIN IMMEDIATE` so a read-then-write transaction takes
   the WAL write lock up front instead of failing on a lock upgrade; the savepoint forms
   of begin/commit/rollback behave as described in [DbConnection](DbConnection.md).
-- **Built-in extensions**: FTS5 full-text search and the `vec_index` virtual table for
-  vector search through `vec_search` are compiled into the engine.
+- **Built-in extensions**: FTS5 full-text search and the `vec_index` virtual table
+  (v2.0.0) for exact vector search; the vector extension is described below.
+
+The `vec_index` extension:
+
+`vec_index` stores float32 vectors partitioned by an optional text key (usually a
+document id) and answers exact top-k queries by inner product.
+
+Table declaration:
+```sql
+CREATE VIRTUAL TABLE vindex USING vec_index(
+    embedding(128),   -- vector column, dimension 1..4096
+    doc_id key,       -- optional partition key (text)
+    ordinal order     -- optional tie-break key (integer)
+);
+```
+- At least one vector column is required; at most one `key` and one `order` column are
+  allowed. A table without `key` has one implicit partition.
+- Column names are matched case-insensitively; dimensions must be between 1 and 4096.
+- The hidden `distance` column is the top-k distance in search mode and NULL in scans.
+  The declared columns are readable; vector columns return a float32 BLOB.
+- `rowid` is the application-provided integer id and must be unique.
+
+Writing:
+- `INSERT` requires all vector columns and the key (when declared); vectors may be JSON
+  arrays or float32 BLOBs and are normalized before they are stored.
+- `UPDATE` treats a NULL vector column as "unchanged"; changing the key moves the row
+  to the new partition.
+- `DELETE` removes by rowid. Removing the last row of a partition removes it.
+  `INSERT OR REPLACE` and `OR IGNORE` follow SQLite's conflict handling.
+- Changes made inside a transaction are visible to later statements of that
+  transaction; `ROLLBACK` discards them and `COMMIT` makes them durable.
+
+Querying:
+```sql
+SELECT rowid, distance FROM vindex
+ WHERE vec_search(embedding, ?) AND doc_id IN (?, ?)
+ ORDER BY distance
+ LIMIT 20;
+```
+- `vec_search(column, query)` is a constraint used in `WHERE`, not a scalar function.
+  `query` is a float32 BLOB or a JSON array. A JSON array may carry a `:k` suffix
+  (`'[1,2,3]:50'`) to set the candidate count; `LIMIT` takes precedence when both are
+  present, and the default is 100.
+- A BLOB query is used as-is: normalize it with `vec_normalize()` first so distances
+  match `vec_distance_ip()`. JSON queries are normalized automatically.
+- Using `vec_search` outside a usable `WHERE` constraint (including the select list)
+  raises an error instead of returning NULL.
+- Only `key = ?` and `key IN (...)` are supported on the key column. Other key
+  constraints (`LIKE`, `<`, `IS NULL`, ...), constraints on the `order` column,
+  `OFFSET`, and `rowid` filters combined with `vec_search` are rejected instead of
+  silently returning wrong rows.
+- Results are ordered by `(distance, order, rowid)` when the declared `order` column is
+  present.
+- `rowid = ?` alone is a point lookup; `key = ?`/`IN` without `vec_search` scans only
+  those partitions. Plain scans return `distance = NULL`.
+
+Functions:
+- `vec_search(column, query)` — the vector constraint used in `WHERE`.
+- `vec_distance(a, b)` — normalizes both arguments, then returns `1 - dot(a, b)`.
+- `vec_distance_ip(a, b)` — skips normalization and is the reference for comparing
+  index results.
+- `vec_normalize(v)` — returns the normalized float32 BLOB.
+- `vec_version()` — returns `v2.0.0`.
+- `vec_stats(table)` — returns a JSON [object](object.md) with the row, partition and segment
+  counts, the on-disk `bytes`, and cache counters (`cache_bytes`, `cache_limit`,
+  `cache_hits`, `cache_misses`, `cache_evictions`, `cache_loads`).
+- `vec_cache_limit(table[, bytes])` — reads or sets the memory budget used by the
+  index and returns the effective value. Without an explicit value the budget is
+  the whole index, limited by a [process](../../module/ifs/process.md)-wide bound of half of physical memory
+  (`FIBJS_VEC_RAM_LIMIT` overrides it): the row ids and order keys that stay
+  resident are charged first, then what is left is shared between the open
+  indexes in proportion to their size, so several tables cannot each claim half
+  of memory. An explicit value may also be set before the table is first
+  queried; values above the platform limit are clamped.
+
+Compatibility:
+- An index created by the old paged format must be dropped and recreated; the error
+  `vec_index storage format changed; drop and rebuild` reports this.
 
 Example 1 — file database round trip:
 
@@ -52,18 +129,51 @@ fs.rmSync(dir, {
 });
 ```
 
-Example 2 — vector search with the vec_index extension:
+Example 2 — partitioned vector search:
 
 ```JavaScript
 const db = require('db');
 const conn = db.openSQLite(':memory:');
 
-conn.execute('CREATE VIRTUAL TABLE vindex USING vec_index(title(3))');
-conn.execute('INSERT INTO vindex (title, rowid) VALUES (?, ?)', '[1,2,3]', 3);
+conn.execute('CREATE VIRTUAL TABLE vindex USING vec_index(embedding(3), doc_id key, ordinal order)');
+conn.trans(() => {
+    conn.execute('INSERT INTO vindex (rowid, embedding, doc_id, ordinal) VALUES (?, ?, ?, ?)',
+        1, '[1,0,0]', 'doc-a', 0);
+    conn.execute('INSERT INTO vindex (rowid, embedding, doc_id, ordinal) VALUES (?, ?, ?, ?)',
+        2, '[0,1,0]', 'doc-a', 1);
+    conn.execute('INSERT INTO vindex (rowid, embedding, doc_id, ordinal) VALUES (?, ?, ?, ?)',
+        3, '[1,1,0]', 'doc-b', 0);
+});
 
-const found = conn.execute(
-    'SELECT rowid, distance FROM vindex WHERE vec_search(title, ?)', '[1,2,5.1234]');
-console.log(found[0].rowid); // 3, the closest vector
+const q = conn.execute('SELECT vec_normalize("[1,0,0]") AS v')[0].v;
+const hits = conn.execute(
+    'SELECT rowid, distance FROM vindex WHERE vec_search(embedding, ?) AND doc_id = ? ' +
+    'ORDER BY distance LIMIT 2', q, 'doc-a');
+console.log(hits.map(row => row.rowid)); // [1, 2]
+
+const stats = JSON.parse(conn.execute("SELECT vec_stats('vindex') AS s")[0].s);
+console.log(stats.rows, stats.partitions, stats.cache_limit > 0); // 3 2 true
+
+conn.close();
+```
+
+Example 3 — update, delete and the cache budget:
+
+```JavaScript
+const db = require('db');
+const conn = db.openSQLite(':memory:');
+
+conn.execute('CREATE VIRTUAL TABLE vindex USING vec_index(embedding(3))');
+conn.execute('INSERT INTO vindex (rowid, embedding) VALUES (?, ?)', 1, '[1,0,0]');
+conn.execute('INSERT INTO vindex (rowid, embedding) VALUES (?, ?)', 2, '[0,1,0]');
+
+// NULL leaves an existing vector unchanged.
+conn.execute('UPDATE vindex SET embedding = NULL WHERE rowid = ?', 1);
+conn.execute('DELETE FROM vindex WHERE rowid = ?', 2);
+
+const before = conn.execute("SELECT vec_cache_limit('vindex') AS v")[0].v;
+conn.execute("SELECT vec_cache_limit('vindex', ?) AS v", 1024 * 1024);
+console.log(before > 1024 * 1024); // true: the default budget is at least 64MB
 
 conn.close();
 ```
@@ -150,7 +260,7 @@ restarting on locks until the copy completes; the source connection stays open a
 usable while the backup runs. The destination accepts the same forms as
 openSQLite (`sqlite:[path](../../module/ifs/path.md)`, `sqlite://[path](../../module/ifs/path.md)` or a bare [path](../../module/ifs/path.md)), is created when missing
 and overwritten when it exists; its parent directory must already exist, otherwise
-the call fails with error number 20024. [Lock](Lock.md) waits are bounded by timeout.
+the call fails with ERR_INVALID_STATE. [Lock](Lock.md) waits are bounded by timeout.
 
 Example — back up a database and open the copy:
 
@@ -202,7 +312,7 @@ Parameters:
 
 Sends `USE <dbName>` to the server, with the name escaped as a string literal. It is
 useful on [MySQL](MySQL.md) to switch the current schema; SQLite has one database per file and
-rejects the statement with error number 20024 (the SQLite message mentions a USE
+rejects the statement with ERR_INVALID_STATE (the SQLite message mentions a USE
 syntax error).
 
 --------------------------
@@ -285,7 +395,7 @@ Parameters:
 
 Without an argument the current transaction is committed with `COMMIT`; with `point`
 the named savepoint is released through `RELEASE SAVEPOINT point`. Committing
-without an active transaction reports error number 20024.
+without an active transaction reports ERR_INVALID_STATE.
 
 --------------------------
 ### rollback
@@ -303,52 +413,56 @@ Without an argument the current transaction is rolled back with `ROLLBACK`; with
 `ROLLBACK TO` keeps the savepoint on the stack and the surrounding transaction open:
 release it with commit(point) or finish the transaction with a plain
 commit/rollback. Rolling back without an active transaction reports error number
-20024.
+ERR_INVALID_STATE.
 
 --------------------------
 ### trans
-**Enters a transaction to execute a function, and commits or rolls back depending on the function result**
+**Enters a transaction, executes a function and returns its result**
 
 ```JavaScript
-Boolean SQLite.trans(Function(DbConnection conn) => Value func);
+Variant SQLite.trans(Function(DbConnection conn) => Value func,
+    Object options = {});
 ```
 
 Parameters:
 * func: Function([DbConnection](DbConnection.md) conn) => Value, the function to execute in a transaction
+* options: Object, transaction options; `behavior` selects the SQLite BEGIN mode
 
 Returns:
-* Boolean, returns whether the transaction was committed: returns true on a normal commit, false on rollback, and throws if the transaction fails
+* Variant, returns the callback result after a successful commit
 
-The function is called with the connection as both its argument and its `this`, and
-its outcome decides the transaction:
-- a return value other than false, including no return at all, commits;
-- returning false rolls back and makes trans return false;
-- throwing rolls back and rethrows the error to the caller.
+The function is called with the connection as both its argument and its `this`.
+A normal return commits the transaction and `trans` returns the callback result
+unchanged, including `undefined` and `false`. Throwing rolls the transaction back
+and rethrows the error; there is no return-value-based rollback.
+
+`options.behavior` selects the SQLite transaction mode: `"deferred"`,
+`"immediate"` or `"exclusive"`. The option is validated on every engine but only
+SQLite uses it; other engines start a normal transaction. Without the option the
+engine default is used (SQLite keeps `BEGIN IMMEDIATE` for compatibility).
 
 Inside an existing transaction call the two-argument form with a savepoint name: a
 nested trans without a name issues a second BEGIN and fails on engines that reject
 nested transactions.
 
-Example — commit, explicit rollback and rollback on throw:
+Example — return a value and roll back on throw:
 
 ```JavaScript
 const db = require('db');
 const conn = db.openSQLite(':memory:');
 conn.execute('CREATE TABLE log (msg TEXT)');
 
-console.log(conn.trans((c) => {
+const result = conn.trans((c) => {
     c.execute('INSERT INTO log (msg) VALUES (?)', 'kept');
-    return true;
-})); // true
-
-console.log(conn.trans((c) => {
-    c.execute('INSERT INTO log (msg) VALUES (?)', 'discarded');
-    return false;
-})); // false
+    return {
+        inserted: 1
+    };
+});
+console.log(result.inserted); // 1
 
 try {
     conn.trans((c) => {
-        c.execute('INSERT INTO log (msg) VALUES (?)', 'thrown');
+        c.execute('INSERT INTO log (msg) VALUES (?)', 'discarded');
         throw new Error('stop');
     });
 } catch (err) {
@@ -360,26 +474,29 @@ conn.close();
 ```
 
 --------------------------
-**Enters a transaction to execute a function, and commits or rolls back depending on the function result**
+**Enters a savepoint, executes a function and returns its result**
 
 ```JavaScript
-Boolean SQLite.trans(String point,
-    Function(DbConnection conn) => Value func);
+Variant SQLite.trans(String point,
+    Function(DbConnection conn) => Value func,
+    Object options = {});
 ```
 
 Parameters:
 * point: String, the transaction name
 * func: Function([DbConnection](DbConnection.md) conn) => Value, the function to execute in a transaction
+* options: Object, transaction options
 
 Returns:
-* Boolean, returns whether the transaction was committed: returns true on a normal commit, false on rollback, and throws if the transaction fails
+* Variant, returns the callback result after a successful commit
 
 Same outcome rules as the one-argument form, with `point` naming the savepoint that
 wraps the call: begin(point) creates `SAVEPOINT point`, commit(point) releases it and
-a false return or a throw rolls back with `ROLLBACK TO point`. Because the rollback
-does not release the savepoint, the surrounding transaction stays open; call it from
-inside an outer transaction (or trans() with no name) and let the outer call finish,
-otherwise the connection remains inside a transaction.
+a throw rolls back with `ROLLBACK TO point`. Because the rollback does not release
+the savepoint, the surrounding transaction stays open; call it from inside an outer
+transaction (or trans() with no name) and let the outer call finish, otherwise the
+connection remains inside a transaction. `options.behavior` is ignored for a
+savepoint.
 
 --------------------------
 ### execute
@@ -401,7 +518,7 @@ properties carry the changed row count and the generated key (mssql does not pro
 `insertId`). A string containing several statements returns an array with one result
 set per statement. This one-argument form does not interpolate values; to pass
 parameters use execute(sql, ...args), prepare or format. Engine errors are reported
-with number 20024, calls on a closed connection with 20009 and a busy cursor with
+with ERR_INVALID_STATE, calls on a closed connection with 20009 and a busy cursor with
 20028.
 
 Example — run a query and inspect an update result:
@@ -491,7 +608,7 @@ Returns:
 * [Statement](Statement.md), returns the prepared statement [object](object.md)
 
 Only one statement is accepted: a multi-statement string fails with error number
-20004 and an empty string with 20024. SQLite compiles the statement immediately, so
+20004 and an empty string with ERR_INVALID_STATE. SQLite compiles the statement immediately, so
 syntax errors and missing tables surface here; [MySQL](MySQL.md) and ODBC defer compilation to
 the first execution. The call fails with 20028 while another cursor is open on the
 connection and with 20009 when the connection is closed. The returned [Statement](Statement.md)

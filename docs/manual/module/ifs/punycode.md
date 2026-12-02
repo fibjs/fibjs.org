@@ -15,8 +15,7 @@ ASCII-compatible [encoding](encoding.md) (ACE) label that starts with `xn--`; fo
 becomes `xn--bcher-kva.example`. toASCII and toUnicode handle the prefix per label and
 leave labels that are already ASCII unchanged, while encode/decode work on the raw encoded
 label and never touch the prefix.
-- **Deprecation**: Node.js marks its bundled `punycode` [module](module.md) as deprecated (DEP0040) and
-recommends userland packages or `url.domainToASCII`; the fibjs [module](module.md) is not deprecated,
+- **Deprecation**: the [module](module.md) is not deprecated,
 but [url.domainToASCII](url.md#domainToASCII) and [url.domainToUnicode](url.md#domainToUnicode) are the preferred entry points for IDN
 handling because they apply the full UTS #46 mapping.
 - The conversion accepts code points beyond the Basic Multilingual Plane; malformed input is
@@ -118,7 +117,7 @@ Returns:
 Each label is encoded only when it contains non-ASCII characters, so labels that are
 already ASCII are copied unchanged, and encoded labels receive the `xn--` prefix. The
 conversion applies the UTS #46 mapping through the URL parser and normalizes the case,
-for example `BÜCHER.com` becomes `xn--bcher-kva.com` (Node.js keeps the original case).
+for example `BÜCHER.com` becomes `xn--bcher-kva.com`.
 Malformed or unsupported input is returned unchanged instead of raising an error, so
 validate the result.
 
@@ -138,6 +137,5 @@ Returns:
 
 Only labels that carry the `xn--` prefix are converted; all other labels are copied
 unchanged, so the function can be applied to a domain that is already Unicode. The
-prefix [test](test.md) is case-sensitive in fibjs: an upper-case `XN--` label is left as is,
-while Node.js decodes it.
+prefix [test](test.md) is case-sensitive: an upper-case `XN--` label is left as is.
 

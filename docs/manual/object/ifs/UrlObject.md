@@ -40,9 +40,8 @@ Concepts:
  ignore a value the parser rejects (an out-of-range port, a bad host, a scheme
  switch between a special and a non-special protocol); `searchParams` is a
  live view, so mutating it rewrites the URL on the next serialization.
-- **Comparison with Node.js**: Node keeps its WHATWG `URL` class and the legacy
- `url.parse` [object](object.md) separate and rejects a relative input without a base; fibjs
- merges both into `UrlObject` and accepts such an input as a rooted [path](../../module/ifs/path.md), so
+- **Two models in one class**: the WHATWG URL API and the legacy `url.parse` fields are
+ merged into `UrlObject`, and a relative input without a base is accepted as a rooted [path](../../module/ifs/path.md), so
  the legacy fields exist on every instance.
 
 Obtained from:
@@ -129,8 +128,7 @@ new UrlObject(Object args = {});
 Parameters:
 * args: Object, components [object](object.md) holding the URL fields
 
-A fibjs extension; Node.js stringifies the [object](object.md) instead and throws on a
-plain one. The accepted fields are protocol, slashes, auth (or
+An extension of the runtime. The accepted fields are protocol, slashes, auth (or
 username/password), host (or hostname plus port), [path](../../module/ifs/path.md) (or pathname),
 query, search and hash, combined by the legacy serializer: a hostname
 without protocol implies `[http](../../module/ifs/http.md):`, user names and passwords are
@@ -138,7 +136,7 @@ percent-encoded, and query accepts a plain [object](object.md) whose entries are
 serialized as `key=value` pairs. `new URL({})` yields an empty URL whose
 href is `''`; the assembled string is parsed like the string constructor,
 so a malformed protocol or host throws `[url](../../module/ifs/url.md): Invalid URL '<input>'.`
-([20024]). See the class definition for a components example.
+([ERR_INVALID_STATE]). See the class definition for a components example.
 
 --------------------------
 **Constructs a URL [object](object.md) from a URL string**
@@ -153,13 +151,12 @@ Parameters:
 * base: String | UrlObject | Object, base URL string, UrlObject or components [object](object.md)
 
 Parses [url](../../module/ifs/url.md) with the WHATWG URL parser. base may be a string, a UrlObject
-or a components [object](object.md) and is used to resolve a relative [url](../../module/ifs/url.md) (Node.js
-accepts a string or URL only). Without base, a relative string is not
+or a components [object](object.md) and is used to resolve a relative [url](../../module/ifs/url.md). Without base, a relative string is not
 rejected: it is normalized as a rooted [path](../../module/ifs/path.md), so `new URL('a/b').href` is
 `/a/b`, and a typo such as `ht tp://h/` silently becomes the [path](../../module/ifs/path.md)
-`/ht%20tp://h/`, where Node.js throws ERR_INVALID_URL. A malformed
+`/ht%20tp://h/`. A malformed
 absolute input (`[http](../../module/ifs/http.md)://`, an out-of-range port, an invalid IPv6 host)
-throws `[url](../../module/ifs/url.md): Invalid URL '<input>'.` ([20024]); null and undefined yield
+throws `[url](../../module/ifs/url.md): Invalid URL '<input>'.` ([ERR_INVALID_STATE]); null and undefined yield
 an empty URL, while other non-string values throw a type error ([20005]).
 
 Example — resolve a relative reference against a base:
@@ -188,12 +185,10 @@ Parameters:
 Returns:
 * UrlObject, the parsed URL [object](object.md)
 
-Aliases the string constructor for the Node.js `URL.parse` static (Node
-22+) and accepts base as a URL string. Node.js returns `null` when the
-input is invalid; fibjs throws `[url](../../module/ifs/url.md): Invalid URL '<input>'.` ([20024])
-instead, and accepts a relative string without a base as a rooted [path](../../module/ifs/path.md).
-`URL.parse('')` returns an [object](object.md) whose href is `''` (Node.js returns
-null), and a non-string value throws a type error ([20005]).
+Aliases the string constructor and accepts base as a URL string. An invalid input throws
+`[url](../../module/ifs/url.md): Invalid URL '<input>'.` ([ERR_INVALID_STATE]), while `URL.parse('')` returns an [object](object.md) whose
+href is `''`; a relative string without a base is accepted as a rooted [path](../../module/ifs/path.md), and a
+non-string value throws a type error ([20005]).
 
 Example — success and failure:
 
@@ -204,7 +199,7 @@ console.log(URL.parse('https://example.com/a?b=1').href);
 try {
     URL.parse('http://');
 } catch (err) {
-    console.log(err.number); // 20024
+    console.log(err.number); // ERR_INVALID_STATE
 }
 ```
 
@@ -225,10 +220,9 @@ Returns:
 * Boolean, true when the input parses, otherwise false
 
 Returns true when the matching constructor or static parse call would
-succeed. fibjs is more permissive than Node.js: a relative string without
-base (`/p`), an empty string and a string with spaces that cannot form an
-absolute URL are treated as relative and return true, while Node.js
-returns false without a base. A malformed absolute input (`[http](../../module/ifs/http.md)://`, a bad
+succeed. A relative string without base (`/p`), an empty string and a string with spaces
+that cannot form an absolute URL are treated as relative and return true.
+A malformed absolute input (`[http](../../module/ifs/http.md)://`, a bad
 port, an invalid IPv6 host) returns false, and an unusable base makes the
 result false as well.
 
@@ -284,8 +278,7 @@ and adds one when missing; a malformed scheme and a switch between a
 special scheme (`[http](../../module/ifs/http.md):`, `https:`, `ws:` ...) and a non-special one are
 ignored, keeping the current protocol instead of throwing. Assigning the
 protocol re-applies the default-port rule, so `http://example.com:443/`
-becomes `https://example.com/` after switching to `https:`. Node.js and
-MDN define the same behavior.
+becomes `https://example.com/` after switching to `https:`.
 
 --------------------------
 ### slashes
@@ -295,8 +288,7 @@ MDN define the same behavior.
 Boolean UrlObject.slashes;
 ```
 
-A legacy field, not part of the WHATWG URL interface; Node.js exposes it
-on [url.parse](../../module/ifs/url.md#parse) objects only. Every [object](object.md) built with `new URL(...)` reports
+A legacy field, not part of the WHATWG URL interface. Every [object](object.md) built with `new URL(...)` reports
 true, even for `mailto:` or `data:`, while a legacy [object](object.md) from
 `url.parse` reports false for a non-hierarchical scheme (`mailto:`) and
 true when the input carried `//`. Assigning false is a rendering switch:
@@ -314,8 +306,7 @@ readonly String UrlObject.origin;
 Read-only; assigning is silently ignored. Special schemes report the
 tuple serialization with the default port dropped; `blob:` inherits the
 origin of its inner URL; `file:` and other non-special schemes report the
-literal string `'null'` (not null). Node.js and MDN report the same
-values.
+literal string `'null'` (not null).
 
 --------------------------
 ### auth
@@ -330,8 +321,7 @@ a WHATWG instance returns the percent-encoded `username[:password]` and
 null when the serialized URL carries no `@`; an [object](object.md) from `url.parse`
 returns the decoded text taken from the original input and null when the
 input had no `@` at all, so `http://@h/` reads back as `''` and
-`http://:@h/` as `':'`. Node.js exposes the decoded property on legacy
-parse objects only.
+`http://:@h/` as `':'`.
 
 --------------------------
 ### username
@@ -346,8 +336,7 @@ the assigned text with the userinfo rules (`a:b` becomes `a%3Ab`, a space
 `%20`) and assigning `''` removes the name while keeping the password. A
 WHATWG instance returns the encoded text; a legacy [object](object.md) from
 `url.parse` returns the decoded text and its setter encodes the value, so
-a read after a write returns the decoded form again. Node.js keeps the
-same split between its URL class and the legacy [object](object.md).
+a read after a write returns the decoded form again.
 
 Example — what each model stores:
 
@@ -416,8 +405,7 @@ String UrlObject.port;
 Read/write; `''` means the scheme default. The parser drops a port that
 equals the default (`[http](../../module/ifs/http.md):80`, `https:443`), and the setter ignores an
 invalid value (out of the 0-65535 range or non-numeric), keeping the
-current port instead of throwing. Legacy parse objects use `''` where
-Node.js uses `null`; Node.js and MDN define the same setter rules.
+current port instead of throwing. An unset port reads back as `''`.
 
 Example — the default-port rule and an ignored value:
 
@@ -440,10 +428,8 @@ console.log(myURL.port); // ''
 readonly String UrlObject.path;
 ```
 
-Read-only; assigning is silently ignored. Legacy field kept for Node.js
-compatibility: `new URL('http://h/p?a=1#f')` reports `/p?a=1`, the
-fragment is not included (read href for the complete string). The WHATWG
-URL class of Node.js has no such property; its legacy parse objects do.
+Read-only; assigning is silently ignored. Legacy field: `new URL('http://h/p?a=1#f')` reports `/p?a=1`, the
+fragment is not included (read href for the complete string).
 
 --------------------------
 ### pathname
@@ -458,8 +444,7 @@ percent-encoded in the serialized URL. Parsing resolves `.`/`..` segments
 and keeps repeated slashes; the setter also resolves dot segments and
 percent-encodes the text, so `'/a/../b c'` becomes `/b%20c`. A
 non-hierarchical scheme stores everything after the colon, so
-`data:text/plain,ab` reads back as `text/plain,ab`. Node.js and MDN define
-the same behavior.
+`data:text/plain,ab` reads back as `text/plain,ab`.
 
 --------------------------
 ### search
@@ -509,7 +494,7 @@ String UrlObject.hash;
 Read/write; `''` when there is no fragment. The setter accepts text with
 or without the leading `#` and percent-encodes it; assigning `'#'` alone
 clears the fragment (it reads back as `''`) while the serialized URL keeps
-the trailing `#`, matching the WHATWG and Node.js behavior.
+the trailing `#`, as the WHATWG standard requires.
 
 --------------------------
 ### searchParams
@@ -557,9 +542,7 @@ The receiver is the base and is left unchanged; [url](../../module/ifs/url.md) i
 WHATWG algorithm and returned as a new UrlObject. An empty [url](../../module/ifs/url.md) returns a
 copy of the receiver, an absolute [url](../../module/ifs/url.md) replaces it and a reference such as
 `../c` walks the base [path](../../module/ifs/path.md). An unparsable [url](../../module/ifs/url.md) throws
-`[url](../../module/ifs/url.md): Invalid URL '<input>'.` ([20024]). Node.js has no method form on its
-URL class and the deprecated [module](../../module/ifs/module.md)-level `url.resolve(from, to)` returns
-a string instead.
+`[url](../../module/ifs/url.md): Invalid URL '<input>'.` ([ERR_INVALID_STATE]).
 
 Example — resolve against a base with a [path](../../module/ifs/path.md):
 

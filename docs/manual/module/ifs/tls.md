@@ -35,9 +35,8 @@ Concepts:
 - **Verification options**: `requestCert` (default true) asks the peer for a certificate,
   `rejectUnauthorized` (default true on the client, false on the server) additionally requires
   one, and `rejectUnverified` (default true) fails the handshake when the presented certificate
-  does not verify. Setting `rejectUnverified` to false accepts any certificate, which is the
-  fibjs equivalent of Node.js `rejectUnauthorized: false`; the `rejectUnauthorized` option
-  alone does not disable client-side certificate verification in fibjs.
+  does not verify. Setting `rejectUnverified` to false accepts any certificate; the `rejectUnauthorized` option
+  alone does not disable client-side certificate verification.
 - **SNI**: a client sends the target host name as the server name indication and verifies the
   server certificate against it; a name mismatch reports `HOSTNAME_MISMATCH` and an IP literal
   without a matching IP SAN reports `IP_ADDRESS_MISMATCH`. A server resolves the name through
@@ -53,11 +52,11 @@ Concepts:
 - **Calling forms**: every async method may be called synchronously (the call blocks the fiber
   and throws on failure), with a callback, or through the promise namespace; `connectSync`,
   `connectAsync` and `tls.promises.connect` are the generated variants of `connect`.
-- **Node.js differences**: the classes are exported as `tls.Server` and `tls.Handler`;
-  `createServer` requires a listener; `connect` blocks and throws without one while Node.js
-  always returns immediately and uses the `'secureConnect'` event; the URL form requires an
+- **Names and limits**: the classes are exported as `tls.Server` and `tls.Handler`;
+  `createServer` requires a listener; `connect` blocks and throws without one (there is no
+  `'secureConnect'` event); the URL form requires an
   `ssl:` scheme; sessions are not exposed; and `checkServerIdentity`, `rootCertificates`,
-  `getCiphers`, `DEFAULT_MIN_VERSION` and the other Node.js [constants](constants.md) do not exist.
+  `getCiphers`, `DEFAULT_MIN_VERSION` and the other [constants](constants.md) do not exist.
 
 Import:
 
@@ -75,18 +74,18 @@ const crypto = require('crypto');
 const pk = crypto.generateKeyPair('ec', {
     namedCurve: 'secp256r1'
 });
-const cert = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const cert = crypto.generateX509Certificate({
     subject: {
         CN: 'localhost'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'localhost'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 1,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
 
 const server = tls.createServer({
@@ -101,7 +100,7 @@ server.listen(0, '127.0.0.1');
 // trust the self-signed certificate through ca; the name must match the
 // certificate, so connect to 'localhost' rather than 127.0.0.1
 const client = tls.connect(server.address().port, 'localhost', {
-    ca: cert.pem
+    ca: cert
 });
 client.write('ping');
 console.log(client.read().toString()); // ping
@@ -119,18 +118,18 @@ const crypto = require('crypto');
 const pk = crypto.generateKeyPair('ec', {
     namedCurve: 'secp256r1'
 });
-const cert = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const cert = crypto.generateX509Certificate({
     subject: {
         CN: 'localhost'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'localhost'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 2,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
 
 // one server context and one client context: the options are validated when a
@@ -141,7 +140,7 @@ const serverCtx = tls.createSecureContext({
     alpnProtocols: ['h2', 'http/1.1']
 }, true);
 const clientCtx = tls.createSecureContext({
-    ca: cert.pem,
+    ca: cert,
     alpnProtocols: ['h2']
 });
 
@@ -172,18 +171,18 @@ const crypto = require('crypto');
 const pk = crypto.generateKeyPair('ec', {
     namedCurve: 'secp256r1'
 });
-const cert = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const cert = crypto.generateX509Certificate({
     subject: {
         CN: 'localhost'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'localhost'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 3,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
 
 const server = tls.createServer({
@@ -208,7 +207,7 @@ try {
 
 // trusting the certificate through ca makes the same connection succeed
 const client = tls.connect(port, 'localhost', {
-    ca: cert.pem
+    ca: cert
 });
 client.write('trusted');
 console.log(client.read().toString()); // trusted
@@ -259,8 +258,7 @@ TLSServer tls.Server;
 ```
 
 The class of the servers created by createServer; it combines [net.TcpServer](net.md#TcpServer) with [TLSHandler](../../object/ifs/TLSHandler.md)
-and can also be created with new [tls.Server](tls.md#Server)(context, listener). Node.js names its class
-[tls.Server](tls.md#Server) as well; neither environment exports tls.TLSServer.
+and can also be created with new [tls.Server](tls.md#Server)(context, listener).
 
 ## Static Methods
         
@@ -269,12 +267,12 @@ and can also be created with new [tls.Server](tls.md#Server)(context, listener).
 
 ```JavaScript
 static TLSServer tls.createServer(Object | SecureContext options,
-    Function(TLSSocket socket) => Value listener);
+    Function(TLSSocket socket) => void listener);
 ```
 
 Parameters:
 * options: Object | [SecureContext](../../object/ifs/SecureContext.md), the secure context or the options used to create one
-* listener: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | Function([TLSSocket](../../object/ifs/TLSSocket.md) socket) => Value | Object | String, the connection handler
+* listener: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([TLSSocket](../../object/ifs/TLSSocket.md) socket) => void, the connection handler
 
 Returns:
 * [TLSServer](../../object/ifs/TLSServer.md), returns a [TLSServer](../../object/ifs/TLSServer.md) [object](../../object/ifs/object.md) with no port bound, which needs listen() to start
@@ -291,9 +289,7 @@ listener may be given in any of these forms:
 - a handler function `(socket) => any`, called with each accepted TLS connection (a [TLSSocket](../../object/ifs/TLSSocket.md); it extends [Stream](../../object/ifs/Stream.md), not [Socket](../../object/ifs/Socket.md));
 - a routing map [object](../../object/ifs/object.md), whose keys are match patterns and whose values are handlers in these same forms (see [mq.Routing](mq.md#Routing)); it matches messages, so a raw connection cannot be routed;
 - a [path](path.md)/address string: a directory or an `http(s)://` address, converted through the [Handler](../../object/ifs/Handler.md) constructor.
-Node.js [tls.createServer](tls.md#createServer)() accepts a missing listener and reports connections through the
-'secureConnection' event, while fibjs requires the listener and hands each [TLSSocket](../../object/ifs/TLSSocket.md) to it
-directly; a missing listener throws a parameter-not-optional error.
+The listener is required: it receives each [TLSSocket](../../object/ifs/TLSSocket.md) directly, and a missing listener throws a parameter-not-optional error.
 
 --------------------------
 ### createSecureContext
@@ -313,7 +309,7 @@ Returns:
 
 A context is validated while it is created: an unknown version name, a conflicting
 secureProtocol/minVersion combination and unparsable or mismatching certificate material
-fail here instead of at handshake time (invalid PEM material reports error 20024). Without
+fail here instead of at handshake time (invalid PEM material reports ERR_INVALID_STATE). Without
 options an empty context is built. With isServer false (the default) the context behaves as
 a client: it inherits the default Mozilla trust store and requires a verified server
 certificate, while a server context has no CA of its own and does not require a client
@@ -352,8 +348,7 @@ peer certificate must chain to one of the given CAs. requestCert, rejectUnverifi
 rejectUnauthorized control the verification described in the [module](module.md) concepts. minVersion
 and maxVersion cannot be combined with a legacy secureProtocol value that already fixes a
 version. sessionTimeout only affects a server context. The SNI options configure the
-server-side cache used by getSNIContext and are ignored on a client context. Node.js
-accepts many more keys (ciphers, ecdhCurve, honorCipherOrder, ...), which fibjs ignores.
+server-side cache used by getSNIContext and are ignored on a client context.
 
 --------------------------
 **Creates an empty [SecureContext](../../object/ifs/SecureContext.md), optionally with the defaults of a server**
@@ -393,8 +388,8 @@ keys are the TLS options of createSecureContext (`ca`, `cert`, `key`, `rejectUnv
 `secureContext`, ...). host is also the server name sent as SNI and verified against the
 server certificate. The call blocks the current fiber, returns the connected [TLSSocket](../../object/ifs/TLSSocket.md) (the
 declared [Stream](../../object/ifs/Stream.md) type is its base interface) and throws an Error with a verification code on
-failure. Node.js [tls.connect](tls.md#connect)() instead returns immediately and reports readiness through
-the 'secureConnect' event; use the listener or promise form for the same non-blocking style.
+failure. Use the listener or promise form for a
+non-blocking style.
 
 --------------------------
 **Creates a TLS connection without blocking and reports the outcome through events**
@@ -523,7 +518,7 @@ The URL must carry the `ssl:` scheme and an explicit port, otherwise an invalid-
 error is thrown ("[url](url.md) must start with 'ssl:'" or "missing port in [url](url.md)"); the host part is
 the TCP target, the SNI name and the verified name. The default context supplies the trust
 store, so pass a [SecureContext](../../object/ifs/SecureContext.md) or an options [object](../../object/ifs/object.md) when the server certificate is not
-signed by a well-known CA. Node.js has no URL string form.
+signed by a well-known CA.
 
 --------------------------
 **Creates a blocking TLS connection from an `ssl://` URL with an explicit context**
@@ -659,6 +654,5 @@ static readonly SecureContext tls.secureContext;
 
 Used when connect, new [TLSSocket](../../object/ifs/TLSSocket.md)() or createSecureContext() is called without an explicit
 context. It is a client context, so the Mozilla roots are trusted; the same [object](../../object/ifs/object.md) is
-exposed here for inspection or reuse. Node.js has no equivalent property, it exposes
-rootCertificates and the DEFAULT_* [constants](constants.md) instead.
+exposed here for inspection or reuse.
 

@@ -147,10 +147,9 @@ console.log(Buffer.concat([decipher.update(ciphertext), decipher.final()]).toStr
 ```
 
 Notes: there is no [global](global.md) `webcrypto` or `subtle`; reach the Web Crypto API through
-`crypto.webcrypto` and `crypto.subtle`. Node.js APIs without a fibjs counterpart
-include the `getDiffieHellman`/`createDiffieHellman` family, `checkPrime` and
-`generatePrime`, and the callback form of `randomBytes`; `getRandomValues` also
-accepts floating-point TypedArrays instead of rejecting them. In return, fibjs adds
+`crypto.webcrypto` and `crypto.subtle`. Not provided: the `getDiffieHellman`/`createDiffieHellman` family, `checkPrime` and
+`generatePrime`, and the callback form of `randomBytes`. `getRandomValues` also
+accepts floating-point TypedArrays. The [module](module.md) adds
 the blocking and Sync/Async call forms, the `crypto.promises` namespace, SM2 and
 Bls12381 key [types](types.md), BBS signatures and `createCertificateRequest`.
 
@@ -189,8 +188,8 @@ X509Certificate crypto.X509Certificate;
 ```
 
 Instances wrap a parsed certificate and are obtained with
-`new [crypto.X509Certificate](crypto.md#X509Certificate)(...)`, either from PEM/DER data or from a list of
-certificates that form a chain
+`new [crypto.X509Certificate](crypto.md#X509Certificate)(...)`; the constructor accepts PEM/DER bytes and PEM text,
+and keeps only the first certificate when the input holds several
 
 --------------------------
 ### webcrypto
@@ -312,12 +311,14 @@ console.log(crypto.createHash('sha256').size); // 32 (bytes)
 
 ```JavaScript
 static Digest crypto.createHmac(String algo,
-    Buffer | KeyObject | String key);
+    Buffer | KeyObject | String key,
+    (String encoding) options = {});
 ```
 
 Parameters:
 * algo: String, the digest algorithm name to use
 * key: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the secret key to use
+* options: (String [encoding](encoding.md)), the options [object](../../object/ifs/object.md); `[encoding](encoding.md)` decodes a string key
 
 Returns:
 * [Digest](../../object/ifs/Digest.md), returns the message digest [object](../../object/ifs/object.md)
@@ -327,6 +328,11 @@ recompute it; it is the usual primitive for authenticating messages between two
 parties that share a secret. The key may be a [Buffer](../../object/ifs/Buffer.md), a string decoded as utf8 or
 a secret [KeyObject](../../object/ifs/KeyObject.md); passing a non-secret [KeyObject](../../object/ifs/KeyObject.md) throws, as do XOF algorithms.
 Compare the resulting tag with timingSafeEqual, not with ==.
+
+`options.encoding` decodes a string key the way `Buffer.from(key, [encoding](encoding.md))` would, so
+`createHmac('sha256', '001122', { [encoding](encoding.md): '[hex](hex.md)' })` is the same as passing
+`Buffer.from('001122', '[hex](hex.md)')`. It has no effect on [Buffer](../../object/ifs/Buffer.md) and [KeyObject](../../object/ifs/KeyObject.md) keys, and
+defaults to `'utf8'`.
 
 Example: a secret [KeyObject](../../object/ifs/KeyObject.md) and the same key as a [Buffer](../../object/ifs/Buffer.md) give the same tag:
 
@@ -342,6 +348,18 @@ console.log(tag);
 
 console.log(crypto.createHmac('sha256', Buffer.from('secret key'))
     .update('message to authenticate').digest('hex') === tag); // true
+```
+
+Example: a [hex](hex.md) key decoded through the options [object](../../object/ifs/object.md):
+
+```JavaScript
+const crypto = require('crypto');
+
+const fromHex = crypto.createHmac('sha256', '0011223344556677', {
+    encoding: 'hex'
+});
+const fromBuf = crypto.createHmac('sha256', Buffer.from('0011223344556677', 'hex'));
+console.log(fromHex.update('m').digest('hex') === fromBuf.update('m').digest('hex')); // true
 ```
 
 --------------------------
@@ -367,12 +385,12 @@ modes are GCM, CCM, OCB and ChaCha20-Poly1305.
 
 ```JavaScript
 static (String name, Integer nid, Integer blockSize, Integer ivLength, Integer keyLength, String mode) crypto.getCipherInfo(String | Integer nameOrNid,
-    Object options = {});
+    (Integer keyLength, Integer ivLength) options = {});
 ```
 
 Parameters:
 * nameOrNid: String | Integer, the cipher name or NID to query
-* options: Object, the optional keyLength and ivLength filters
+* options: (Integer keyLength, Integer ivLength), the optional keyLength and ivLength filters
 
 Returns:
 * (String name, Integer nid, Integer blockSize, Integer ivLength, Integer keyLength, String mode), returns the cipher information, or undefined when it does not match
@@ -398,13 +416,13 @@ The returned [object](../../object/ifs/object.md) has the following properties:
 ```JavaScript
 static Cipher crypto.createCipher(String algorithm,
     Buffer | String key,
-    Object options = {});
+    (Integer authTagLength) options = {});
 ```
 
 Parameters:
 * algorithm: String, the cipher algorithm name
 * key: [Buffer](../../object/ifs/Buffer.md) | String, the password to derive the key and IV from
-* options: Object, the cipher options
+* options: (Integer authTagLength), the cipher options
 
 Returns:
 * [Cipher](../../object/ifs/Cipher.md), returns the encryption [object](../../object/ifs/object.md)
@@ -423,14 +441,14 @@ same entries as createCipheriv.
 static Cipher crypto.createCipheriv(String algorithm,
     Buffer | KeyObject | String key,
     Buffer | String iv,
-    Object options = {});
+    (Integer authTagLength) options = {});
 ```
 
 Parameters:
 * algorithm: String, the cipher algorithm name
 * key: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the encryption key
 * iv: [Buffer](../../object/ifs/Buffer.md) | String, the initialization vector
-* options: Object, the cipher options
+* options: (Integer authTagLength), the cipher options
 
 Returns:
 * [Cipher](../../object/ifs/Cipher.md), returns the encryption [object](../../object/ifs/object.md)
@@ -469,13 +487,13 @@ See the [module](module.md) example for the authenticated GCM form.
 ```JavaScript
 static Cipher crypto.createDecipher(String algorithm,
     Buffer | String key,
-    Object options = {});
+    (Integer authTagLength) options = {});
 ```
 
 Parameters:
 * algorithm: String, the cipher algorithm name
 * key: [Buffer](../../object/ifs/Buffer.md) | String, the password to derive the key and IV from
-* options: Object, the cipher options
+* options: (Integer authTagLength), the cipher options
 
 Returns:
 * [Cipher](../../object/ifs/Cipher.md), returns the decryption [object](../../object/ifs/object.md)
@@ -491,14 +509,14 @@ to decrypt. Prefer createDecipheriv with an explicit key and IV.
 static Cipher crypto.createDecipheriv(String algorithm,
     Buffer | KeyObject | String key,
     Buffer | String iv,
-    Object options = {});
+    (Integer authTagLength) options = {});
 ```
 
 Parameters:
 * algorithm: String, the cipher algorithm name
 * key: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the decryption key
 * iv: [Buffer](../../object/ifs/Buffer.md) | String, the initialization vector
-* options: Object, the cipher options
+* options: (Integer authTagLength), the cipher options
 
 Returns:
 * [Cipher](../../object/ifs/Cipher.md), returns the decryption [object](../../object/ifs/object.md)
@@ -529,11 +547,11 @@ Typical names are 'prime256v1' (NIST P-256), 'secp384r1', 'secp521r1' and
 **Creates a [KeyObject](../../object/ifs/KeyObject.md) holding an asymmetric private key**
 
 ```JavaScript
-static KeyObject crypto.createPrivateKey(Buffer | Object | String key);
+static KeyObject crypto.createPrivateKey((required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519) key);
 ```
 
 Parameters:
-* key: [Buffer](../../object/ifs/Buffer.md) | Object | String, the private key material or its options
+* key: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519), the private key material or its options
 
 Returns:
 * [KeyObject](../../object/ifs/KeyObject.md), returns the private key [object](../../object/ifs/object.md)
@@ -549,26 +567,57 @@ options [object](../../object/ifs/object.md) carrying the key material and its f
 
 The matching public key can be derived with createPublicKey and the key exported
 again with `KeyObject.export`. fibjs also accepts `toX25519` to convert an
-Ed25519/Ed448 key to its X25519 form (an extension over Node.js).
+Ed25519/Ed448 key to its X25519 form (an extension).
+
+--------------------------
+**Creates a [KeyObject](../../object/ifs/KeyObject.md) from raw private key material**
+
+```JavaScript
+static KeyObject crypto.createPrivateKey(Buffer | String key);
+```
+
+Parameters:
+* key: [Buffer](../../object/ifs/Buffer.md) | String, the key bytes or PEM text
+
+Returns:
+* [KeyObject](../../object/ifs/KeyObject.md), returns the private key [object](../../object/ifs/object.md)
+
+This form takes the key bytes or PEM text directly, without an options
+[object](../../object/ifs/object.md).
 
 --------------------------
 ### createPublicKey
 **Creates a [KeyObject](../../object/ifs/KeyObject.md) holding an asymmetric public key**
 
 ```JavaScript
-static KeyObject crypto.createPublicKey(Buffer | KeyObject | Object | String key);
+static KeyObject crypto.createPublicKey((required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519) key);
 ```
 
 Parameters:
-* key: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | Object | String, the public or private key material, or its options
+* key: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519), the public or private key material, or its options
 
 Returns:
 * [KeyObject](../../object/ifs/KeyObject.md), returns the public key [object](../../object/ifs/object.md)
 
 Accepts a public key in PEM/DER form (string or [Buffer](../../object/ifs/Buffer.md)), another [KeyObject](../../object/ifs/KeyObject.md), or
 an options [object](../../object/ifs/object.md) with the same entries as createPrivateKey (plus `toX25519`,
-an extension over Node.js). A private [KeyObject](../../object/ifs/KeyObject.md) is accepted as well: the
+an extension). A private [KeyObject](../../object/ifs/KeyObject.md) is accepted as well: the
 matching public key is derived from it.
+
+--------------------------
+**Creates a [KeyObject](../../object/ifs/KeyObject.md) from raw public key material**
+
+```JavaScript
+static KeyObject crypto.createPublicKey(Buffer | KeyObject | String key);
+```
+
+Parameters:
+* key: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the key bytes, PEM text or an existing [KeyObject](../../object/ifs/KeyObject.md)
+
+Returns:
+* [KeyObject](../../object/ifs/KeyObject.md), returns the public key [object](../../object/ifs/object.md)
+
+This form takes the key bytes, PEM text or an existing [KeyObject](../../object/ifs/KeyObject.md) directly.
 
 --------------------------
 ### createSign
@@ -576,21 +625,21 @@ matching public key is derived from it.
 
 ```JavaScript
 static Sign crypto.createSign(String algorithm,
-    Object options = {});
+    (String dsaEncoding, Integer padding, Integer saltLength) options = {});
 ```
 
 Parameters:
 * algorithm: String, the digest algorithm name
-* options: Object, the signing options
+* options: (String dsaEncoding, Integer padding, Integer saltLength), the signing options
 
 Returns:
 * [Sign](../../object/ifs/Sign.md), returns the signing [object](../../object/ifs/object.md)
 
-Update it with the data, then call `sign` once with the private key; the signing
-parameters (such as `dsaEncoding` and the RSA padding) go into the key argument
-of `sign`. This `options` parameter is reserved and currently unused. The
-streaming form is not available for one-shot algorithms (Ed25519 and Ed448) -
-use sign for those.
+Update it with the data, then call `sign` once with the private key. The
+`dsaEncoding`, `padding` and `saltLength` defaults given here apply when
+the key is passed as raw key material; a key options [object](../../object/ifs/object.md) carries its
+own values. The streaming form is not available for one-shot algorithms
+(Ed25519 and Ed448) - use sign for those.
 
 Example: a two-part update signed with an EC key:
 
@@ -620,21 +669,21 @@ console.log(verifier.verify(publicKey, signature)); // true
 
 ```JavaScript
 static Verify crypto.createVerify(String algorithm,
-    Object options = {});
+    (String dsaEncoding, Integer padding, Integer saltLength) options = {});
 ```
 
 Parameters:
 * algorithm: String, the digest algorithm name
-* options: Object, the verifying options, reserved and unused
+* options: (String dsaEncoding, Integer padding, Integer saltLength), the verifying options, reserved and unused
 
 Returns:
 * [Verify](../../object/ifs/Verify.md), returns the verification [object](../../object/ifs/object.md)
 
 The counterpart of createSign: update it with the data and call `verify` with the
 public key and the signature. `verify` returns false for a wrong signature or key
-and throws only for malformed input. The options of the verification (such as
-`dsaEncoding`, which must match the signer) go into the key argument of `verify`;
-this `options` parameter is reserved and currently unused.
+and throws only for malformed input. The dsaEncoding/padding/saltLength
+defaults given here apply when the key is passed as raw key material; a key
+options [object](../../object/ifs/object.md) carries its own values.
 
 --------------------------
 ### createSecretKey
@@ -673,11 +722,11 @@ console.log(key.export().toString()); // 0123456789abcdef
 **Creates an X.509 certificate request (CSR) from key material or parses an**
 
 ```JavaScript
-static X509CertificateRequest crypto.createCertificateRequest(Buffer | Object | String csr);
+static X509CertificateRequest crypto.createCertificateRequest((required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, StringMap subject, String hashAlgorithm) csr);
 ```
 
 Parameters:
-* csr: [Buffer](../../object/ifs/Buffer.md) | Object | String, the PEM/DER request or the options used to create one
+* csr: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519, [StringMap](../../object/ifs/StringMap.md) subject, String hashAlgorithm), the PEM/DER request or the options used to create one
 
 Returns:
 * [X509CertificateRequest](../../object/ifs/X509CertificateRequest.md), returns the certificate request [object](../../object/ifs/object.md)
@@ -692,8 +741,9 @@ When `csr` is an options [object](../../object/ifs/object.md), its entries are p
 
 When `csr` is a PEM/DER string or [Buffer](../../object/ifs/Buffer.md), the request is parsed instead of
 created. The result exposes `subject`, `publicKey`, `subjectAltName`,
-`infoAccess`, `raw` and `pem`, and `checkPrivateKey` proves that a private key
-matches the request. This member has no Node.js counterpart.
+`infoAccess` and `raw`; `checkPrivateKey` proves that a private key
+matches the request. This member is an extension of the [module](module.md). [Sign](../../object/ifs/Sign.md) the request with
+generateX509Certificate and `csr: req`.
 
 Example: build a CSR and confirm its public key:
 
@@ -716,8 +766,105 @@ const req = crypto.createCertificateRequest({
 
 console.log(req.checkPrivateKey(privateKey)); // true
 console.log(req.publicKey.asymmetricKeyType); // ec
-console.log(String(req.pem).split('\n')[0]);
+console.log(req.toString().split('\n')[0]);
 // -----BEGIN CERTIFICATE REQUEST-----
+```
+
+--------------------------
+**Parses an existing PEM/DER certificate request**
+
+```JavaScript
+static X509CertificateRequest crypto.createCertificateRequest(Buffer | String csr);
+```
+
+Parameters:
+* csr: [Buffer](../../object/ifs/Buffer.md) | String, the request bytes or PEM text
+
+Returns:
+* [X509CertificateRequest](../../object/ifs/X509CertificateRequest.md), returns the certificate request [object](../../object/ifs/object.md)
+
+The request is read as PEM text or PEM/DER bytes; no key is generated.
+
+--------------------------
+### generateX509Certificate
+**Generates an X.509 certificate from a key pair or a CSR**
+
+```JavaScript
+static X509Certificate crypto.generateX509Certificate((X509CertificateRequest | Buffer | String csr, (String name, String value) subject[], KeyObject | Buffer | String | NObject publicKey, required Int64 | Buffer serialNumber, required Date notBefore, required Date notAfter, required(String digest, KeyObject | Buffer | String | NObject key) signature, X509Certificate issuer, (required String type, Boolean critical, Boolean ca, Integer pathLength, String usages[], (String type, String value) names[], String oid, String | Buffer value) extensions[]) options) async;
+```
+
+Parameters:
+* options: ([X509CertificateRequest](../../object/ifs/X509CertificateRequest.md)|[Buffer](../../object/ifs/Buffer.md)|String csr, (String name, String value) subject[], [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject publicKey, required Int64|[Buffer](../../object/ifs/Buffer.md) serialNumber, required Date notBefore, required Date notAfter, required (String digest, [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key) signature, [X509Certificate](../../object/ifs/X509Certificate.md) issuer, (required String type, Boolean critical, Boolean ca, Integer pathLength, String usages[], (String type, String value) names[], String oid, String|[Buffer](../../object/ifs/Buffer.md) value) extensions[]), the certificate fields, key material and extensions
+
+Returns:
+* [X509Certificate](../../object/ifs/X509Certificate.md), returns the generated certificate
+
+With `subject` and `publicKey`, builds a certificate directly; with `csr`,
+signs an existing PKCS#10 request and copies its subject and public key.
+`issuer` selects the signing certificate (omit it for a self-signed
+certificate), `serialNumber`/`notBefore`/`notAfter` and `signature` supply
+the certificate fields, and `extensions` lists the extensions to write.
+In CSR mode, request extensions are not copied unless listed explicitly.
+
+The method is declared `async`: the blocking call, a trailing callback,
+`generateX509CertificateSync`, `generateX509CertificateAsync` and
+`crypto.promises.generateX509Certificate` are generated from this one entry.
+
+Example: create a CA and sign a CSR:
+
+```JavaScript
+const crypto = require('crypto');
+
+const caKeys = crypto.generateKeyPairSync('ec', {
+    namedCurve: 'prime256v1'
+});
+const ca = crypto.generateX509CertificateSync({
+    subject: [{
+        name: 'CN',
+        value: 'Demo CA'
+    }],
+    publicKey: caKeys.publicKey,
+    serialNumber: 1n,
+    notBefore: new Date(),
+    notAfter: new Date(Date.now() + 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKeys.privateKey
+    },
+    extensions: [{
+            type: 'basicConstraints',
+            critical: true,
+            ca: true
+        },
+        {
+            type: 'keyUsage',
+            critical: true,
+            usages: ['keyCertSign', 'crlSign']
+        },
+    ],
+});
+
+const leafKeys = crypto.generateKeyPairSync('ec', {
+    namedCurve: 'prime256v1'
+});
+const req = crypto.createCertificateRequest({
+    key: leafKeys.privateKey,
+    subject: {
+        CN: 'example.com'
+    },
+});
+const leaf = crypto.generateX509CertificateSync({
+    csr: req,
+    extensions: [],
+    serialNumber: 2n,
+    notBefore: new Date(),
+    notAfter: new Date(Date.now() + 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKeys.privateKey
+    },
+    issuer: ca,
+});
 ```
 
 --------------------------
@@ -725,11 +872,11 @@ console.log(String(req.pem).split('\n')[0]);
 **Computes the shared secret between a private key and a peer's public key**
 
 ```JavaScript
-static Buffer crypto.diffieHellman(Object options);
+static Buffer crypto.diffieHellman((required KeyObject privateKey, required KeyObject publicKey) options);
 ```
 
 Parameters:
-* options: Object, the key pair to compute the secret from
+* options: (required [KeyObject](../../object/ifs/KeyObject.md) privateKey, required [KeyObject](../../object/ifs/KeyObject.md) publicKey), the key pair to compute the secret from
 
 Returns:
 * [Buffer](../../object/ifs/Buffer.md), returns the shared secret
@@ -799,7 +946,7 @@ Returns:
 The bytes come from the CSPRNG of the operating system (OpenSSL RAND_bytes), so
 they are suitable for keys, IVs, salts and tokens; never use Math.random() for
 those. The default size is 16 and the value must be at least 1; an out-of-range
-size throws RangeError. Unlike Node.js there is no callback form - call
+size throws RangeError. There is no callback form - call
 randomFillAsync (or randomFill with a callback) when a promise is preferred.
 
 Example:
@@ -834,8 +981,8 @@ Returns:
 
 Writes `size` bytes starting at `offset`; by default the whole range from
 `offset` to the end of the buffer is filled. A negative `size` also means "to the
-end". The buffer is modified in place; note that fibjs returns a [Buffer](../../object/ifs/Buffer.md) [object](../../object/ifs/object.md)
-distinct from the argument (Node.js returns the same [object](../../object/ifs/object.md)). A string argument
+end". The buffer is modified in place; note that a [Buffer](../../object/ifs/Buffer.md) [object](../../object/ifs/object.md) is returned
+distinct from the argument. A string argument
 is decoded as utf8 and a new filled [Buffer](../../object/ifs/Buffer.md) is returned. An offset outside the
 buffer or `offset + size` beyond its length throws RangeError. This member
 follows the async call forms (bare, callback, `randomFillSync`,
@@ -858,20 +1005,20 @@ Returns:
 The whole array is filled byte-wise and the same array is returned (the array is
 modified in place). At most 65536 bytes may be requested in one call; a larger
 array throws RangeError. This is the Web Crypto entry point, also available as
-`[crypto.webcrypto](crypto.md#webcrypto).getRandomValues`. Unlike Node.js, fibjs also accepts
-floating-point TypedArrays (they still receive random bytes) and rejects a
-DataView with a type error.
+`[crypto.webcrypto](crypto.md#webcrypto).getRandomValues`. Floating-point
+TypedArrays are also accepted (they still receive random bytes); a DataView is
+rejected with a type error.
 
 --------------------------
 ### randomUUID
 **Generates a random RFC 4122 version 4 UUID**
 
 ```JavaScript
-static String crypto.randomUUID(Object options = {});
+static String crypto.randomUUID((Boolean disableEntropyCache) options = {});
 ```
 
 Parameters:
-* options: Object, reserved; not used
+* options: (Boolean disableEntropyCache), reserved; not used
 
 Returns:
 * String, returns the UUID string
@@ -879,23 +1026,108 @@ Returns:
 The value is built from 16 random bytes with the version and variant bits set,
 so it matches 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx' with y in [89ab]. The same
 function is available as `[crypto.webcrypto](crypto.md#webcrypto).randomUUID`. `options` is accepted
-for Node.js compatibility but ignored, including `disableEntropyCache`.
+for compatibility but ignored, including `disableEntropyCache` on this member.
+
+--------------------------
+### randomInt
+**Generates a cryptographically secure random integer in a range**
+
+```JavaScript
+static Number crypto.randomInt(Number max);
+```
+
+Parameters:
+* max: Number, the exclusive upper bound, with 0 as the inclusive lower bound
+
+Returns:
+* Number, a random integer in [0, max)
+
+The result is drawn from the same CSPRNG as randomBytes and lies in
+`[min, max)`: `max` is exclusive, `min` is inclusive. Both bounds must be
+whole numbers (a fractional value throws a type error rather than being
+truncated), and `max` must be greater than `min` - an empty or reversed range
+throws RangeError. Negative ranges work, so `randomInt(-5, -1)` answers -5 to
+-2.
+
+The draw is unbiased: values that would fall outside a whole multiple of the
+range are rejected and drawn again, which is why the result is safe to use for
+indices and tokens.
+
+Example — draw from a range and simulate a die:
+
+```JavaScript
+const crypto = require('crypto');
+
+console.log(crypto.randomInt(1, 7) >= 1); // true, a die roll
+```
+
+--------------------------
+**Generates a cryptographically secure random integer in a range**
+
+```JavaScript
+static Number crypto.randomInt(Number min,
+    Number max);
+```
+
+Parameters:
+* min: Number, the inclusive lower bound
+* max: Number, the exclusive upper bound
+
+Returns:
+* Number, a random integer in [min, max)
+
+Same draw as the single-argument form, with both bounds given: the result lies
+in `[min, max)`, `min` included and `max` excluded, and both must be whole
+numbers.
+
+Example — a range that starts below zero:
+
+```JavaScript
+const crypto = require('crypto');
+
+const v = crypto.randomInt(-5, -1); // -5 to -2
+console.log(v >= -5 && v < -1); // true
+```
+
+--------------------------
+### getFips
+**Reports whether the runtime is running in FIPS mode**
+
+```JavaScript
+static Integer crypto.getFips();
+```
+
+Returns:
+* Integer, 0 when FIPS mode is off, 1 when it is on
+
+Always 0: OpenSSL is not built with the FIPS provider here, and there is no
+switch to turn the mode on, so this is a truthful answer rather than a stub.
+Node.js returns 1 there when the [process](process.md) was started with --enable-fips; fibjs
+has no counterpart to that flag.
+
+Example — check before assuming FIPS-approved algorithms:
+
+```JavaScript
+const crypto = require('crypto');
+
+console.log(crypto.getFips()); // 0
+```
 
 --------------------------
 ### generateKeyPair
 **Generates a new asymmetric key pair of the given type**
 
 ```JavaScript
-static (Variant publicKey, Variant privateKey) crypto.generateKeyPair(String type,
-    Object options = {}) async;
+static (KeyObject | Buffer | String | NObject publicKey, KeyObject | Buffer | String | NObject privateKey) crypto.generateKeyPair(String type,
+    (Integer modulusLength, Integer publicExponent, String hashAlgorithm, String mgf1Algorithm, Integer saltLength, Integer divisorLength, String namedCurve, String paramEncoding, (String format, String type, String cipher, String | Buffer passphrase) publicKeyEncoding, (String format, String type, String cipher, String | Buffer passphrase) privateKeyEncoding) options = {}) async;
 ```
 
 Parameters:
 * type: String, the key type to generate
-* options: Object, the key generation and [encoding](encoding.md) options
+* options: (Integer modulusLength, Integer publicExponent, String hashAlgorithm, String mgf1Algorithm, Integer saltLength, Integer divisorLength, String namedCurve, String paramEncoding, (String format, String type, String cipher, String|[Buffer](../../object/ifs/Buffer.md) passphrase) publicKeyEncoding, (String format, String type, String cipher, String|[Buffer](../../object/ifs/Buffer.md) passphrase) privateKeyEncoding), the key generation and [encoding](encoding.md) options
 
 Returns:
-* (Variant publicKey, Variant privateKey), returns the generated key pair
+* ([KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject publicKey, [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject privateKey), returns the generated key pair
 
 The supported [types](types.md) are 'rsa', 'rsa-pss', 'dsa', 'ec', 'ed25519', 'ed448',
 'x25519', 'x448', 'sm2', 'Bls12381G1' and 'Bls12381G2' (the last three are fibjs
@@ -1015,14 +1247,14 @@ console.log(key.length); // 32
 static Buffer crypto.scrypt(Buffer | String password,
     Buffer | String salt,
     Integer keylen,
-    Object options = {}) async;
+    (Long N, Integer r, Integer p, Long maxmem) options = {}) async;
 ```
 
 Parameters:
 * password: [Buffer](../../object/ifs/Buffer.md) | String, the password to derive from
 * salt: [Buffer](../../object/ifs/Buffer.md) | String, the random salt
 * keylen: Integer, the number of bytes to derive
-* options: Object, the N, r, p and maxmem parameters
+* options: (Long N, Integer r, Integer p, Long maxmem), the N, r, p and maxmem parameters; `N` must be a power of 2
 
 Returns:
 * [Buffer](../../object/ifs/Buffer.md), returns the derived key
@@ -1062,12 +1294,12 @@ console.log(key.equals(crypto.scryptSync('correct horse battery staple', salt, 3
 **Decrypts data that was encrypted with the matching public key**
 
 ```JavaScript
-static Buffer crypto.privateDecrypt(Buffer | KeyObject | Object | String privateKey,
+static Buffer crypto.privateDecrypt((required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, Integer padding, String oaepHash, Buffer | ArrayBuffer | String oaepLabel) privateKey,
     Buffer | String buffer);
 ```
 
 Parameters:
-* privateKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | Object | String, the private key and options
+* privateKey: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519, Integer padding, String oaepHash, [Buffer](../../object/ifs/Buffer.md)|ArrayBuffer|String oaepLabel), the private key and options
 * buffer: [Buffer](../../object/ifs/Buffer.md) | String, the data to decrypt
 
 Returns:
@@ -1082,16 +1314,34 @@ with the options [object](../../object/ifs/object.md) and is decoded with its `e
 Throws when the key is wrong or the padding does not match.
 
 --------------------------
-### privateEncrypt
-**Encrypts data with the private key (RSA signature-style operation)**
+**Decrypts data with a private key given as raw key material**
 
 ```JavaScript
-static Buffer crypto.privateEncrypt(Buffer | KeyObject | Object | String privateKey,
+static Buffer crypto.privateDecrypt(Buffer | KeyObject | String privateKey,
     Buffer | String buffer);
 ```
 
 Parameters:
-* privateKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | Object | String, the private key and options
+* privateKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the private key
+* buffer: [Buffer](../../object/ifs/Buffer.md) | String, the data to decrypt
+
+Returns:
+* [Buffer](../../object/ifs/Buffer.md), returns the decrypted data
+
+The default padding is OAEP; use the options form to select another
+padding or supply a string buffer.
+
+--------------------------
+### privateEncrypt
+**Encrypts data with the private key (RSA signature-style operation)**
+
+```JavaScript
+static Buffer crypto.privateEncrypt((required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, Integer padding, String oaepHash, Buffer | ArrayBuffer | String oaepLabel) privateKey,
+    Buffer | String buffer);
+```
+
+Parameters:
+* privateKey: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519, Integer padding, String oaepHash, [Buffer](../../object/ifs/Buffer.md)|ArrayBuffer|String oaepLabel), the private key and options
 * buffer: [Buffer](../../object/ifs/Buffer.md) | String, the data to encrypt
 
 Returns:
@@ -1105,16 +1355,34 @@ forms as privateDecrypt and the options add `padding`; a string buffer is
 decoded with the [object](../../object/ifs/object.md)'s `encoding`.
 
 --------------------------
-### publicDecrypt
-**Decrypts data that was encrypted with the matching private key**
+**Encrypts data with a private key given as raw key material**
 
 ```JavaScript
-static Buffer crypto.publicDecrypt(Buffer | KeyObject | Object | String publicKey,
+static Buffer crypto.privateEncrypt(Buffer | KeyObject | String privateKey,
     Buffer | String buffer);
 ```
 
 Parameters:
-* publicKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | Object | String, the public key and options
+* privateKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the private key
+* buffer: [Buffer](../../object/ifs/Buffer.md) | String, the data to encrypt
+
+Returns:
+* [Buffer](../../object/ifs/Buffer.md), returns the encrypted data
+
+The default padding is PKCS#1 v1.5; use the options form to select another
+padding or supply a string buffer.
+
+--------------------------
+### publicDecrypt
+**Decrypts data that was encrypted with the matching private key**
+
+```JavaScript
+static Buffer crypto.publicDecrypt((required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, Integer padding, String oaepHash, Buffer | ArrayBuffer | String oaepLabel) publicKey,
+    Buffer | String buffer);
+```
+
+Parameters:
+* publicKey: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519, Integer padding, String oaepHash, [Buffer](../../object/ifs/Buffer.md)|ArrayBuffer|String oaepLabel), the public key and options
 * buffer: [Buffer](../../object/ifs/Buffer.md) | String, the data to decrypt
 
 Returns:
@@ -1127,16 +1395,34 @@ public-key encryption API, because anyone can recompute it with the public key.
 `padding`; a string buffer is decoded with the [object](../../object/ifs/object.md)'s `encoding`.
 
 --------------------------
-### publicEncrypt
-**Encrypts data with the public key so that only the private key can decrypt it**
+**Decrypts data with a public key given as raw key material**
 
 ```JavaScript
-static Buffer crypto.publicEncrypt(Buffer | KeyObject | Object | String publicKey,
+static Buffer crypto.publicDecrypt(Buffer | KeyObject | String publicKey,
     Buffer | String buffer);
 ```
 
 Parameters:
-* publicKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | Object | String, the public key and options
+* publicKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the public key
+* buffer: [Buffer](../../object/ifs/Buffer.md) | String, the data to decrypt
+
+Returns:
+* [Buffer](../../object/ifs/Buffer.md), returns the decrypted data
+
+The default padding is PKCS#1 v1.5; use the options form to select another
+padding or supply a string buffer.
+
+--------------------------
+### publicEncrypt
+**Encrypts data with the public key so that only the private key can decrypt it**
+
+```JavaScript
+static Buffer crypto.publicEncrypt((required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, Integer padding, String oaepHash, Buffer | ArrayBuffer | String oaepLabel) publicKey,
+    Buffer | String buffer);
+```
+
+Parameters:
+* publicKey: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519, Integer padding, String oaepHash, [Buffer](../../object/ifs/Buffer.md)|ArrayBuffer|String oaepLabel), the public key and options
 * buffer: [Buffer](../../object/ifs/Buffer.md) | String, the data to encrypt
 
 Returns:
@@ -1177,19 +1463,37 @@ console.log(plaintext.toString()); // secret message
 ```
 
 --------------------------
+**Encrypts data with a public key given as raw key material**
+
+```JavaScript
+static Buffer crypto.publicEncrypt(Buffer | KeyObject | String publicKey,
+    Buffer | String buffer);
+```
+
+Parameters:
+* publicKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the public key
+* buffer: [Buffer](../../object/ifs/Buffer.md) | String, the data to encrypt
+
+Returns:
+* [Buffer](../../object/ifs/Buffer.md), returns the encrypted data
+
+The default padding is OAEP; use the options form to select another
+padding or supply a string buffer.
+
+--------------------------
 ### sign
 **Computes the signature of data in one shot**
 
 ```JavaScript
 static Buffer crypto.sign(Value algorithm,
     Buffer | String data,
-    Buffer | KeyObject | Object | String key) async;
+    (required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, String dsaEncoding, Integer padding, Integer saltLength) key) async;
 ```
 
 Parameters:
 * algorithm: Value, the digest algorithm name, or null for Ed25519/Ed448
 * data: [Buffer](../../object/ifs/Buffer.md) | String, the data to sign
-* key: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | Object | String, the private key and signing options
+* key: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519, String dsaEncoding, Integer padding, Integer saltLength), the private key and signing options
 
 Returns:
 * [Buffer](../../object/ifs/Buffer.md), returns the signature
@@ -1227,20 +1531,40 @@ console.log(crypto.verify('sha256', 'tampered', publicKey, signature)); // false
 ```
 
 --------------------------
+**Computes a signature with a key given as raw key material**
+
+```JavaScript
+static Buffer crypto.sign(Value algorithm,
+    Buffer | String data,
+    Buffer | KeyObject | String key) async;
+```
+
+Parameters:
+* algorithm: Value, the digest algorithm name
+* data: [Buffer](../../object/ifs/Buffer.md) | String, the data to sign
+* key: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the private key
+
+Returns:
+* [Buffer](../../object/ifs/Buffer.md), returns the signature
+
+The key is used directly; dsaEncoding, padding and saltLength take their
+defaults.
+
+--------------------------
 ### verify
 **Verifies the signature of data in one shot**
 
 ```JavaScript
 static Boolean crypto.verify(Value algorithm,
     Buffer | String data,
-    Buffer | KeyObject | Object | String key,
+    (required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, String dsaEncoding, Integer padding, Integer saltLength) key,
     Buffer | String signature) async;
 ```
 
 Parameters:
 * algorithm: Value, the digest algorithm name, or null for Ed25519/Ed448
 * data: [Buffer](../../object/ifs/Buffer.md) | String, the data that was signed
-* key: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | Object | String, the public key and verifying options
+* key: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519, String dsaEncoding, Integer padding, Integer saltLength), the public key and verifying options
 * signature: [Buffer](../../object/ifs/Buffer.md) | String, the signature to verify
 
 Returns:
@@ -1252,6 +1576,28 @@ match those used to sign, including `dsaEncoding` for DSA/ECDSA and the RSA
 padding. For Ed25519 and Ed448 pass null as the algorithm. `data` and
 `signature` may be Buffers or strings decoded as utf8. Follows the async call
 forms.
+
+--------------------------
+**Verifies a signature with a key given as raw key material**
+
+```JavaScript
+static Boolean crypto.verify(Value algorithm,
+    Buffer | String data,
+    Buffer | KeyObject | String key,
+    Buffer | String signature) async;
+```
+
+Parameters:
+* algorithm: Value, the digest algorithm name
+* data: [Buffer](../../object/ifs/Buffer.md) | String, the data that was signed
+* key: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the public key
+* signature: [Buffer](../../object/ifs/Buffer.md) | String, the signature to verify
+
+Returns:
+* Boolean, returns true when the signature is valid
+
+The key is used directly; dsaEncoding, padding and saltLength take their
+defaults.
 
 --------------------------
 ### timingSafeEqual
@@ -1295,12 +1641,12 @@ console.log(crypto.timingSafeEqual(expected, Buffer.alloc(expected.length))); //
 
 ```JavaScript
 static Buffer crypto.bbsSign(Buffer | String messages[],
-    Buffer | KeyObject | Object | String privateKey) async;
+    (required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, String suite, Buffer header, Buffer proof_header) privateKey) async;
 ```
 
 Parameters:
 * messages[]: [Buffer](../../object/ifs/Buffer.md) | String, the messages to sign
-* privateKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | Object | String, the private key and options
+* privateKey: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519, String suite, [Buffer](../../object/ifs/Buffer.md) header, [Buffer](../../object/ifs/Buffer.md) proof_header), the private key and options
 
 Returns:
 * [Buffer](../../object/ifs/Buffer.md), returns the signature
@@ -1311,7 +1657,24 @@ messages can later be turned into a proof that reveals only chosen messages
 key must be a Bls12381G2 private key; the options [object](../../object/ifs/object.md) carries `suite`, either
 'Bls12381Sha256' (default) or 'Bls12381Shake256', and an optional `header` bound
 into the signature. The signer and the verifier must use the same suite and
-header. Follows the async call forms; this member has no Node.js counterpart.
+header. Follows the async call forms; this member is an extension of the [module](module.md).
+
+--------------------------
+**Signs BBS messages with a key given as raw key material**
+
+```JavaScript
+static Buffer crypto.bbsSign(Buffer | String messages[],
+    Buffer | KeyObject | String privateKey) async;
+```
+
+Parameters:
+* messages[]: [Buffer](../../object/ifs/Buffer.md) | String, the messages to sign
+* privateKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the private key
+
+Returns:
+* [Buffer](../../object/ifs/Buffer.md), returns the signature
+
+The key is used directly and the suite/header take their defaults.
 
 --------------------------
 ### bbsVerify
@@ -1319,13 +1682,13 @@ header. Follows the async call forms; this member has no Node.js counterpart.
 
 ```JavaScript
 static Boolean crypto.bbsVerify(Buffer | String messages[],
-    Buffer | KeyObject | Object | String publicKey,
+    (required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, String suite, Buffer header, Buffer proof_header) publicKey,
     Buffer | String signature) async;
 ```
 
 Parameters:
 * messages[]: [Buffer](../../object/ifs/Buffer.md) | String, the messages to verify
-* publicKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | Object | String, the public key and options
+* publicKey: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519, String suite, [Buffer](../../object/ifs/Buffer.md) header, [Buffer](../../object/ifs/Buffer.md) proof_header), the public key and options
 * signature: [Buffer](../../object/ifs/Buffer.md) | String, the signature to verify
 
 Returns:
@@ -1336,6 +1699,25 @@ together with the same `suite` and `header` options used to sign. Returns true
 for a valid signature and false otherwise. Follows the async call forms.
 
 --------------------------
+**Verifies BBS messages with a key given as raw key material**
+
+```JavaScript
+static Boolean crypto.bbsVerify(Buffer | String messages[],
+    Buffer | KeyObject | String publicKey,
+    Buffer | String signature) async;
+```
+
+Parameters:
+* messages[]: [Buffer](../../object/ifs/Buffer.md) | String, the messages to verify
+* publicKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the public key
+* signature: [Buffer](../../object/ifs/Buffer.md) | String, the signature to verify
+
+Returns:
+* Boolean, returns true when the signature is valid
+
+The key is used directly and the suite/header take their defaults.
+
+--------------------------
 ### proofGen
 **Derives a selective-disclosure proof from a BBS signature**
 
@@ -1343,14 +1725,14 @@ for a valid signature and false otherwise. Follows the async call forms.
 static Buffer crypto.proofGen(Buffer | String signature,
     Buffer | String messages[],
     Integer index[],
-    Buffer | KeyObject | Object | String publicKey) async;
+    (required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, String suite, Buffer header, Buffer proof_header) publicKey) async;
 ```
 
 Parameters:
 * signature: [Buffer](../../object/ifs/Buffer.md) | String, the BBS signature to derive from
 * messages[]: [Buffer](../../object/ifs/Buffer.md) | String, the full signed message set
 * index[]: Integer, the positions of the messages to reveal
-* publicKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | Object | String, the public key and options
+* publicKey: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519, String suite, [Buffer](../../object/ifs/Buffer.md) header, [Buffer](../../object/ifs/Buffer.md) proof_header), the public key and options
 
 Returns:
 * [Buffer](../../object/ifs/Buffer.md), returns the proof
@@ -1362,20 +1744,41 @@ The signature must be the one returned by bbsSign; the public key options carry
 forms.
 
 --------------------------
+**Derives a BBS proof with a key given as raw key material**
+
+```JavaScript
+static Buffer crypto.proofGen(Buffer | String signature,
+    Buffer | String messages[],
+    Integer index[],
+    Buffer | KeyObject | String publicKey) async;
+```
+
+Parameters:
+* signature: [Buffer](../../object/ifs/Buffer.md) | String, the BBS signature to derive from
+* messages[]: [Buffer](../../object/ifs/Buffer.md) | String, the full signed message set
+* index[]: Integer, the positions of the messages to reveal
+* publicKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the public key
+
+Returns:
+* [Buffer](../../object/ifs/Buffer.md), returns the proof
+
+The key is used directly and the suite/header take their defaults.
+
+--------------------------
 ### proofVerify
 **Verifies a selective-disclosure BBS proof**
 
 ```JavaScript
 static Boolean crypto.proofVerify(Buffer | String messages[],
     Integer index[],
-    Buffer | KeyObject | Object | String publicKey,
+    (required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, String suite, Buffer header, Buffer proof_header) publicKey,
     Buffer | String proof) async;
 ```
 
 Parameters:
 * messages[]: [Buffer](../../object/ifs/Buffer.md) | String, the revealed messages, in the order of index
 * index[]: Integer, the positions the revealed messages came from
-* publicKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | Object | String, the public key and options
+* publicKey: (required [KeyObject](../../object/ifs/KeyObject.md)|[Buffer](../../object/ifs/Buffer.md)|String|NObject key, String format, String type, String|[Buffer](../../object/ifs/Buffer.md) passphrase, String [encoding](encoding.md), String namedCurve, Boolean toX25519, String suite, [Buffer](../../object/ifs/Buffer.md) header, [Buffer](../../object/ifs/Buffer.md) proof_header), the public key and options
 * proof: [Buffer](../../object/ifs/Buffer.md) | String, the proof to verify
 
 Returns:
@@ -1385,4 +1788,25 @@ Returns:
 positions listed in `index` (so `index` and `messages` have the same length).
 Returns true when the proof is valid for those messages and the public key.
 Follows the async call forms.
+
+--------------------------
+**Verifies a BBS proof with a key given as raw key material**
+
+```JavaScript
+static Boolean crypto.proofVerify(Buffer | String messages[],
+    Integer index[],
+    Buffer | KeyObject | String publicKey,
+    Buffer | String proof) async;
+```
+
+Parameters:
+* messages[]: [Buffer](../../object/ifs/Buffer.md) | String, the revealed messages, in the order of index
+* index[]: Integer, the positions the revealed messages came from
+* publicKey: [Buffer](../../object/ifs/Buffer.md) | [KeyObject](../../object/ifs/KeyObject.md) | String, the public key
+* proof: [Buffer](../../object/ifs/Buffer.md) | String, the proof to verify
+
+Returns:
+* Boolean, returns true when the proof is valid
+
+The key is used directly and the suite/header take their defaults.
 

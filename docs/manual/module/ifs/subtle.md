@@ -32,7 +32,7 @@ Concepts:
   signature, unlike the DER [encoding](encoding.md) that `crypto.sign` uses by default (`dsaEncoding:
   'ieee-p1363'` makes the [crypto](crypto.md) [module](module.md) interoperate).
 - **Errors**: unsupported algorithms, names, curves, hashes or usages reject with an Error
-  whose `number` is 20024; wrong argument [types](types.md) throw a TypeError (20005).
+  whose `number` is ERR_INVALID_STATE; wrong argument [types](types.md) throw a TypeError (20005).
 
 Example 1 — SHA-256 digest of a fixed message:
 
@@ -124,7 +124,7 @@ knows is accepted (SHA-1, SHA-256, SHA-384, SHA-512, SHA3-256, MD5, SM3, ...) an
 match case-insensitively. The data may be a [Buffer](../../object/ifs/Buffer.md), a typed array, an ArrayBuffer or a
 string (encoded as utf8). The result size follows the algorithm: 20 bytes for SHA-1,
 32 for SHA-256, 48 for SHA-384 and 64 for SHA-512. An unknown algorithm rejects with
-Error 20024 and an unsupported data type throws a TypeError.
+ERR_INVALID_STATE and an unsupported data type throws a TypeError.
 
 Example - an [object](../../object/ifs/object.md) algorithm and a typed array input:
 
@@ -166,7 +166,7 @@ The formats work as follows:
   an `alg` field such as `HS256`.
 
 The key must be extractable, otherwise the promise rejects with `Key is not extractable`
-(Error 20024); public keys are always extractable.
+(ERR_INVALID_STATE); public keys are always extractable.
 
 Example - export an EC public key as JWK and re-import it:
 
@@ -197,13 +197,13 @@ const crypto = require('crypto');
 ```JavaScript
 static Variant subtle.generateKey(Object | String algorithm,
     Boolean extractable,
-    Array usages) promise;
+    String usages[]) promise;
 ```
 
 Parameters:
 * algorithm: Object | String, the algorithm name or an [object](../../object/ifs/object.md) with the parameters of the key
 * extractable: Boolean, whether the generated private or secret key can be exported later
-* usages: Array, the operations the key may perform; see the [module](module.md) Concepts
+* usages[]: String, the operations the key may perform; see the [module](module.md) Concepts
 
 Returns:
 * Variant, a [CryptoKey](../../object/ifs/CryptoKey.md), or a `{ publicKey, privateKey }` [object](../../object/ifs/object.md) for a key pair
@@ -221,7 +221,7 @@ allow-list the key will accept: ECDSA and Ed25519 need 'sign' (the pair then get
 'verify' on the public key); [ECDH](../../object/ifs/ECDH.md) needs 'deriveKey' or 'deriveBits'; HMAC accepts
 'sign' and/or 'verify'. An HMAC key generated without length uses the hash block size
 (512 bits for SHA-256), reported in `key.algorithm.length`. Unsupported names, curves,
-hashes or usages reject with Error 20024.
+hashes or usages reject with ERR_INVALID_STATE.
 
 Example 1 - generate an Ed25519 pair and use it:
 
@@ -268,7 +268,7 @@ static CryptoKey subtle.importKey(String format,
     Value keyData,
     Object | String algorithm,
     Boolean extractable,
-    Array usages) promise;
+    String usages[]) promise;
 ```
 
 Parameters:
@@ -276,7 +276,7 @@ Parameters:
 * keyData: Value, the key material ([Buffer](../../object/ifs/Buffer.md), typed array, ArrayBuffer, or an [object](../../object/ifs/object.md) for jwk)
 * algorithm: Object | String, the algorithm name or an [object](../../object/ifs/object.md) describing the imported key
 * extractable: Boolean, whether the imported key can later be exported
-* usages: Array, the operations the key may perform
+* usages[]: String, the operations the key may perform
 
 Returns:
 * [CryptoKey](../../object/ifs/CryptoKey.md), the imported [CryptoKey](../../object/ifs/CryptoKey.md)
@@ -286,14 +286,14 @@ The keyData depends on the format:
   point, the 32-byte Ed25519 public key or the HMAC secret; the algorithm's namedCurve
   is required for EC keys and must match the data;
 - `pkcs8` - a DER private key; `spki` - a DER public key;
-- `jwk` - the [object](../../object/ifs/object.md) exported by exportKey (or a compatible one from Node.js); `kty` is
+- `jwk` - the [object](../../object/ifs/object.md) exported by exportKey (or a compatible one); `kty` is
   required.
 
 The algorithm must match the material: an EC key on a different curve is rejected.
 usages must be consistent with the key type: a private key needs 'sign' and must not
 have 'verify'; a public key needs 'verify' and must not have 'sign'; [ECDH](../../object/ifs/ECDH.md) private keys
 need 'deriveKey' or 'deriveBits' while [ECDH](../../object/ifs/ECDH.md) public keys must have no usages; HMAC keys
-need 'sign' or 'verify'. Violations and malformed material reject with Error 20024.
+need 'sign' or 'verify'. Violations and malformed material reject with ERR_INVALID_STATE.
 
 Example - import a fixed HMAC key and match the RFC 4231 [test](test.md) vector:
 
@@ -392,7 +392,7 @@ usages and the signature must use the same [encoding](encoding.md) (P1363 for EC
 for Ed25519, the key's hash for HMAC). A signature with the wrong length or corrupted
 bytes resolves to false instead of throwing, so callers normally do not need to catch;
 a key without the 'verify' usage, an unsupported algorithm or a key from a different
-algorithm family rejects with Error 20024.
+algorithm family rejects with ERR_INVALID_STATE.
 
 Example - a valid signature is true and a tampered one is false:
 
@@ -443,7 +443,7 @@ length is the number of bits to return. When it is omitted, null or negative the
 shared secret is returned (32 bytes for P-256, 66 bytes for P-521). A positive length
 truncates the result to length / 8 bytes and masks the trailing bits when length is
 not a multiple of 8, as the standard requires; a length larger than the secret, a
-missing public key or a peer key on another curve rejects with Error 20024.
+missing public key or a peer key on another curve rejects with ERR_INVALID_STATE.
 
 Example - the full secret and a truncated half share the same prefix:
 

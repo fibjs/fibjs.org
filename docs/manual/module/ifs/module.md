@@ -1,9 +1,9 @@
 # Module module
-The module module exposes Node.js-compatible helpers about the module system itself
+The module module exposes helpers about the module system itself
 
 It builds a `require()` bound to a known location, lists the built-in modules and
 probes the compile cache; useful when a script loads code from a file it locates
-itself, enumerates the built-ins, or answers Node.js compatibility checks.
+itself, enumerates the built-ins, or answers compatibility checks.
 
 Main capabilities:
 
@@ -11,8 +11,8 @@ Main capabilities:
   start next to a given file, directory or file: URL;
 - **Built-in inventory**: `builtinModules` lists every module that can be required
   without a [path](path.md), once as a bare name and once with the `node:` prefix;
-- **Compile cache probe**: `enableCompileCache` is the Node.js v22.8+ entry point;
-  fibjs does not implement the bytecode cache, so the call reports status 2.
+- **Compile cache probe**: `enableCompileCache` is a compatibility entry point;
+  the bytecode cache is not implemented, so the call reports status 2.
 
 Concepts:
 
@@ -22,8 +22,7 @@ Concepts:
   `require('node:module')` and `require('fibjs:module')` return the same [object](../../object/ifs/object.md),
   while the running script's own module [object](../../object/ifs/object.md) is the [global](global.md) `module`. A top-level
   `const`/`let` binding named `module` collides with that wrapper binding, so the
-  examples below bind the core module to `mod` instead (Node.js rejects the same
-  declaration).
+  examples below bind the core module to `mod` instead.
 - **Module resolution**: `createRequire` loads nothing by itself; it returns a
   function that resolves a request the way the [global](global.md) require does: relative ids
   against the directory of the base, bare ids through node_modules and the built-in
@@ -32,9 +31,8 @@ Concepts:
 - **Built-in modules**: modules compiled into the binary or embedded as JavaScript
   can be required by bare name or with the `node:` prefix; the inventory also covers
   sub-[path](path.md) modules such as `[fs](fs.md)/promises`, `[path](path.md)/posix` and `[timers](timers.md)/promises`.
-- **Compile cache**: Node.js can persist V8-compiled bytecode between runs; fibjs
-  accepts the call for compatibility but keeps no cache, so `enableCompileCache`
-  never changes startup or the code that runs afterwards.
+- **Compile cache**: the call is accepted for compatibility but no cache is kept, so
+  `enableCompileCache` never changes startup or the code that runs afterwards.
 
 Import:
 
@@ -94,18 +92,15 @@ Notes:
 
 - `builtinModules` holds both forms of every built-in plus the sub-[path](path.md) modules, in module
   registration order rather than alphabetically, and without duplicates.
-- The `require()` returned by `createRequire` carries only `resolve`; Node.js also exposes
-  `main`, `extensions` and `cache` on it.
-- Node.js requires an absolute [path](path.md) or a file: URL as the base and rejects a relative one with
-  ERR_INVALID_ARG_VALUE; fibjs accepts any string and resolves a relative base against the
+- The `require()` returned by `createRequire` carries only `resolve`.
+- Any string is accepted as the base; a relative base is resolved against the
   current working directory (plans/compat-differences.md 2.259).
-- Node.js implements a real on-disk compile cache (status 0/1/2/3 plus `getCompileCacheDir`
-  and `flushCompileCache`); fibjs returns status 2 with the fixed message above and has no
-  cache directory (plans/compat-differences.md 2.260).
+- The compile cache is not implemented: the call returns status 2 with the fixed message above
+  and there is no cache directory (plans/compat-differences.md 2.260).
 - Do not bind the core module to a top-level `const module`: the CommonJS wrapper already
   provides `module`, so the declaration is a syntax error and the engine retries the file as
   an ES module, where `require` is undefined. Use another name (`mod` in these examples) or
-  `var module`; Node.js rejects the same declaration.
+  `var module`.
 
 ## Static Methods
         
@@ -126,12 +121,11 @@ The returned function resolves a request the way the [global](global.md) require
 directory of the base as the starting point: a relative id is looked up next to the base,
 a bare id goes through node_modules and the built-in list. `base` may be an absolute file
 [path](path.md), a directory [path](path.md), a relative [path](path.md) or a file: URL; the directory part is used, so a
-directory base resolves relative ids against its parent. Node.js requires an absolute [path](path.md)
-or a file: URL and rejects a relative base with ERR_INVALID_ARG_VALUE; fibjs accepts any
-string and resolves a relative base against the current working directory. The returned
+directory base resolves relative ids against its parent, and a relative base is resolved
+against the current working directory. The returned
 function has `resolve(id)`, which returns the [path](path.md) that require would load (a built-in
 resolves to its name) without loading it, and reports a missing module with
-MODULE_NOT_FOUND [20024]; unlike Node.js it has no `main`, `extensions` or `cache`.
+MODULE_NOT_FOUND [ERR_INVALID_STATE]; it has no `main`, `extensions` or `cache`.
 
 Example — resolve and load a module next to a known file:
 
@@ -157,26 +151,59 @@ fs.rmSync(dir, {
 ```
 
 --------------------------
+### isBuiltin
+**Tells whether a name refers to a built-in module**
+
+```JavaScript
+static Boolean module.isBuiltin(Value id = undefined);
+```
+
+Parameters:
+* id: Value, module name, with or without the node: prefix
+
+Returns:
+* Boolean, true when the name is a built-in module
+
+A built-in module is one that can be required without a [path](path.md), including the
+sub-[path](path.md) modules (`[fs](fs.md)/promises`, `[path](path.md)/posix`, `[timers](timers.md)/promises` and the rest of
+the list in `builtinModules`). The name may be given with or without the `node:`
+prefix, so `isBuiltin('[fs](fs.md)')` and `isBuiltin('node:[fs](fs.md)')` are both true, while a
+double prefix (`'node:node:[fs](fs.md)'`) and an empty string are false. Only strings are
+inspected: any other value (including a `String` [object](../../object/ifs/object.md)) returns false without
+throwing, which is what makes the call safe inside feature detection.
+
+`Module.isBuiltin` carries the same function.
+
+Example — gate code on a built-in module:
+
+```JavaScript
+const mod = require('module');
+
+console.log(mod.isBuiltin('fs')); // true
+console.log(mod.isBuiltin('node:fs')); // true
+console.log(mod.isBuiltin('timers/promises')); // true
+console.log(mod.isBuiltin('nope')); // false
+```
+
+--------------------------
 ### enableCompileCache
-**Compatibility entry point for the Node.js compile cache; always a no-op in fibjs**
+**Compatibility entry point for the compile cache; always a no-op**
 
 ```JavaScript
 static Object module.enableCompileCache(String cacheDir = "");
 ```
 
 Parameters:
-* cacheDir: String, cache directory [path](path.md); accepted for Node.js compatibility and ignored, optional
+* cacheDir: String, cache directory [path](path.md); accepted and ignored, optional
 
 Returns:
 * Object, an [object](../../object/ifs/object.md) with status 2 and the message "Compile cache is not supported in fibjs"
 
-Node.js uses this call to enable a V8 bytecode cache on disk so that later runs start
-faster, and returns an [object](../../object/ifs/object.md) such as `{ status, directory, message }`. fibjs does not
-implement the cache: the call performs no work, ignores its argument (including invalid
+The call is a probe: it performs no work, ignores its argument (including invalid
 values and extra arguments), and always returns a new [object](../../object/ifs/object.md)
 `{ "status": 2, "message": "Compile cache is not supported in fibjs" }`, where status 2
 means "not available". Nothing about startup or about the code that runs afterwards
-changes, and the Node.js companions `module.getCompileCacheDir` and
+changes, and the companions `module.getCompileCacheDir` and
 `module.flushCompileCache` do not exist (plans/compat-differences.md 2.260).
 
 Example — the probe and its fixed result:
@@ -207,9 +234,7 @@ modules embedded in the binary (`stream`, `readline`, `stream/web`,
 registration order rather than alphabetically and are unique. The property itself is
 read-only and non-configurable: assigning to it is silently ignored. The array [object](../../object/ifs/object.md) is
 not frozen, so elements can be added or replaced, but such edits are local and do not
-change what require accepts. Node.js exposes only the bare names in this list, makes the
-property writable and configurable, and covers the prefix question with
-`module.isBuiltin()` (plans/compat-differences.md 2.258).
+change what require accepts (plans/compat-differences.md 2.258).
 
 Example — query the list and observe the read-only property:
 

@@ -180,11 +180,11 @@ console.log(uuid.stringify('0123456789abcdef'));
 **Creates a version 1 UUID from the current time, a node id and a clock sequence**
 
 ```JavaScript
-static String uuid.v1(Object options = {});
+static String uuid.v1((Long msecs, Long nsecs, Integer clockseq, Buffer | Array node) options = {});
 ```
 
 Parameters:
-* options: Object, optional parameter [object](../../object/ifs/object.md); see the options block above
+* options: (Long msecs, Long nsecs, Integer clockseq, [Buffer](../../object/ifs/Buffer.md)|Array node), optional parameter [object](../../object/ifs/object.md); see the options block above
 
 Returns:
 * String, returns a generated uuid string
@@ -248,11 +248,11 @@ form.
 **Creates a version 4 UUID from random bytes**
 
 ```JavaScript
-static String uuid.v4(Object options = {});
+static String uuid.v4((Buffer | Array random) options = {});
 ```
 
 Parameters:
-* options: Object, optional parameter [object](../../object/ifs/object.md); random is accepted but is not applied
+* options: ([Buffer](../../object/ifs/Buffer.md)|Array random), optional parameter [object](../../object/ifs/object.md); random is accepted but is not applied
 
 Returns:
 * String, returns a generated uuid string
@@ -339,11 +339,11 @@ console.log(uuid.version(uuid.NIL)); // 0
 **Creates a version 6 UUID from the current time, a node id and a clock sequence**
 
 ```JavaScript
-static String uuid.v6(Object options = {});
+static String uuid.v6((Long msecs, Long nsecs, Integer clockseq, Buffer | Array node) options = {});
 ```
 
 Parameters:
-* options: Object, optional parameter [object](../../object/ifs/object.md); see v1 for the supported properties and defaults
+* options: (Long msecs, Long nsecs, Integer clockseq, [Buffer](../../object/ifs/Buffer.md)|Array node), optional parameter [object](../../object/ifs/object.md); see v1 for the supported properties and defaults
 
 Returns:
 * String, returns a generated uuid string
@@ -359,11 +359,11 @@ and the monotonic timestamp rules.
 **Creates a version 7 UUID from a Unix epoch timestamp and random bits**
 
 ```JavaScript
-static String uuid.v7(Object options = {});
+static String uuid.v7((Long msecs) options = {});
 ```
 
 Parameters:
-* options: Object, optional parameter [object](../../object/ifs/object.md); see the options block above
+* options: (Long msecs), optional parameter [object](../../object/ifs/object.md); see the options block above
 
 Returns:
 * String, returns a generated uuid string

@@ -21,7 +21,7 @@ Concepts:
   returns null for a missing field, and incr starts from 0 for a missing field. len counts
   the fields and exists tests one of them.
 - **Type conflicts**: a member called on a key that holds another type fails with the
-  server error (number 20024).
+  server error (ERR_INVALID_STATE).
 
 Obtained from:
 - `rdb.getHash(key)` — the only factory, where rdb is the [Redis](Redis.md) [object](object.md) returned by
@@ -122,11 +122,11 @@ no result, so read the field back to know whether the write happened.
 **Stores several field/value pairs at once, replacing the fields**
 
 ```JavaScript
-RedisHash.mset(Object kvs);
+RedisHash.mset(KVMap kvs);
 ```
 
 Parameters:
-* kvs: Object, the field/value pairs to write, as property names and values
+* kvs: [KVMap](../../object/ifs/KVMap.md), the field/value pairs to write, as property names and values
 
 HMSET. The property names of kvs are the fields and the property values are the
 values, in property order; the command is atomic. Each value is converted through its
@@ -255,11 +255,11 @@ rdb.close();
 **Returns every field and value of the hash**
 
 ```JavaScript
-NArray RedisHash.getAll();
+Buffer RedisHash.getAll();
 ```
 
 Returns:
-* NArray, a flat array of alternating field and value Buffers
+* [Buffer](Buffer.md), a flat array of alternating field and value Buffers
 
 HGETALL. The result is one flat array that alternates field and value:
 [field1, value1, field2, value2, ...], with both as Buffers. The order is chosen by
@@ -290,11 +290,11 @@ rdb.close();
 **Returns every field name of the hash**
 
 ```JavaScript
-NArray RedisHash.keys();
+Buffer RedisHash.keys();
 ```
 
 Returns:
-* NArray, an array of the field names as Buffers
+* [Buffer](Buffer.md), an array of the field names as Buffers
 
 HKEYS. Unlike getAll, the field names are returned alone: the result has one element
 per field, with no values interleaved. The order is chosen by the server and a missing

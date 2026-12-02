@@ -2,10 +2,10 @@
 The priority table of [os.constants](os.md#constants): the [process](process.md) scheduling levels of libuv
 
 Reached through `require('[os](os.md)').constants.priority`. The six levels are the libuv
-uv_priority values (19/10/0/-7/-14/-20) with the same meaning as in Node.js: on POSIX they
+uv_priority values (19/10/0/-7/-14/-20): on POSIX they
 are nice values, where a lower number means a higher priority, and on Windows they map to
-the [process](process.md) priority classes. They are the values to pass to a scheduling API; fibjs itself
-has no os.getPriority/os.setPriority (a Node.js API), so today the table is informational.
+the [process](process.md) priority classes. They are the values to pass to a scheduling API; there is no
+getPriority/setPriority, so today the table is informational.
 
 Concepts:
 

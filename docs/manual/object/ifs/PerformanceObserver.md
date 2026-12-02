@@ -1,7 +1,7 @@
 # Object PerformanceObserver
 Observes [performance](../../module/ifs/performance.md) entries and delivers them to a callback
 
-PerformanceObserver corresponds to the MDN and Node.js PerformanceObserver interface. Create one
+PerformanceObserver corresponds to the MDN PerformanceObserver interface. Create one
 with `new PerformanceObserver(callback)`, register the interesting entry [types](../../module/ifs/types.md) with `observe`,
 and the callback receives a [PerformanceObserverEntryList](PerformanceObserverEntryList.md) each time records are delivered. fibjs
 produces only `mark` and `measure` entries.
@@ -150,11 +150,11 @@ console.log(typeof observer.observe); // function
 **Registers the entry [types](../../module/ifs/types.md) to observe**
 
 ```JavaScript
-PerformanceObserver.observe(Object options);
+PerformanceObserver.observe((String entryTypes[], String type) options);
 ```
 
 Parameters:
-* options: Object, the entry [types](../../module/ifs/types.md) to observe
+* options: (String entryTypes[], String type), the entry [types](../../module/ifs/types.md) to observe
 
 options supports the following options:
 

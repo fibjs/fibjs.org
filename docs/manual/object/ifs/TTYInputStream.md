@@ -132,8 +132,7 @@ last two are coerced to an integer descriptor), and the direction of the descrip
 checked, so a terminal descriptor opened for output can be wrapped as well.
 
 opts is accepted for interface compatibility and ignored: it is not forwarded to the [Stream](Stream.md)
-base. Node.js passes its options to [net.Socket](../../module/ifs/net.md#Socket) instead and fails only when the terminal
-cannot be initialized at all.
+base.
 
 Example — wrap descriptor 0 inside a pty child:
 
@@ -323,7 +322,7 @@ to [test](../../module/ifs/test.md) an arbitrary descriptor.
 readonly Boolean TTYInputStream.readable;
 ```
 
-The property is fixed to true by the class, matching Node.js. The stream also reports writable
+The property is fixed to true by the class. The stream also reports writable
 true, because it wraps the terminal device itself; the inherited read, readAll and close
 members operate on that device, while interactive input is normally consumed through `'data'`
 events (see the class description).
@@ -338,8 +337,7 @@ readonly Boolean TTYInputStream.isRaw;
 
 It starts false on every new stream [object](object.md), even when the terminal device is already in raw
 mode because another stream set it, and it follows the last setRawMode call made on the same
-[object](object.md). Node.js has the same per-[object](object.md) semantics and additionally exposes the resulting mode
-as `rawMode`.
+[object](object.md).
 
 --------------------------
 ### fd
@@ -354,8 +352,7 @@ Only streams backed by an operating-system handle implement it:
 and [fs.createWriteStream](../../module/ifs/fs.md#createWriteStream)) reports the file descriptor, [net.Socket](../../module/ifs/net.md#Socket) and
 [TLSSocket](TLSSocket.md) the socket descriptor and the [process](../../module/ifs/process.md) standard streams 0/1/2.
 Streams without a handle ([MemoryStream](MemoryStream.md), [RangeStream](RangeStream.md), [BufferedStream](BufferedStream.md)) throw
-[20009] when the property is read. Node.js exposes `fd` on file streams
-only and returns undefined elsewhere.
+[20009] when the property is read.
 
 --------------------------
 ### writable
@@ -365,7 +362,7 @@ only and returns undefined elsewhere.
 readonly Boolean TTYInputStream.writable;
 ```
 
-Kept for Node compatibility: this reports whether the stream has not
+This reports whether the stream has not
 ended, not whether the device accepts writes. It stays true after end()
 and close() and turns false only when the flowing read loop reaches the
 end of the stream or destroy() is called. Test the results of write()
@@ -379,10 +376,9 @@ and end() and watch the events instead of relying on this flag.
 readonly Object TTYInputStream._readableState;
 ```
 
-A minimal Node-compatible view: an [object](object.md) with one `ended` property that
+A minimal compatibility view: an [object](object.md) with one `ended` property that
 mirrors the internal ended flag, which becomes true when the flowing read
-loop finishes or the stream is destroyed. It is not a full Node
-ReadableState, and the other Node fields are absent.
+loop finishes or the stream is destroyed.
 
 --------------------------
 ### _writableState
@@ -392,8 +388,7 @@ ReadableState, and the other Node fields are absent.
 readonly Object TTYInputStream._writableState;
 ```
 
-Compatibility stub: fibjs returns an empty [object](object.md) and keeps no Node
-WritableState. Use the return value of write() and the `drain` event for
+Compatibility stub: it returns an empty [object](object.md). Use the return value of write() and the `drain` event for
 back pressure instead.
 
 ## Methods
@@ -415,8 +410,7 @@ In raw mode input is delivered byte by byte without line buffering or echo, and 
 characters such as Ctrl+C are no longer turned into signals; the default mode restores line
 editing, echo and signal handling. The argument is coerced with ToBoolean, so 0 and an empty
 string mean false and any other value means true; isRaw is set to the coerced value and the
-stream itself is returned, which allows chained calls. Node.js also accepts the string modes
-'raw' and '[io](../../module/ifs/io.md)' and tracks them in `rawMode`; fibjs supports only the boolean raw/normal pair.
+stream itself is returned, which allows chained calls. Only the boolean raw/normal pair is supported.
 
 Example — chain the call and read the flag back in a pty child:
 
@@ -548,8 +542,7 @@ incomplete multi-byte sequences that straddle two chunks decode correctly.
 decoder understands the text labels 'utf8', 'ascii', 'latin1' and
 'utf16le' (and their aliases); other names, including '[hex](../../module/ifs/hex.md)', '[base64](../../module/ifs/base64.md)' and
 'ucs2', are accepted here but decode to empty strings, and null or a
-non-string throws [20005]. Node.js rejects an unknown name with
-ERR_UNKNOWN_ENCODING. Returns the stream itself for chaining.
+non-string throws [20005]. Returns the stream itself for chaining.
 
 Example — switch to text reads, then back to binary:
 
@@ -608,7 +601,7 @@ Parameters:
 Returns:
 * Boolean, false when the caller should wait for the 'drain' event before
 
-Queues the data and reports back pressure, mirroring Node.js: returns
+Queues the data and reports back pressure: returns
 false when the queued bytes reach the write high-water mark (16384 bytes)
 and the caller should wait for the 'drain' event before writing more;
 returns true while the queue has room. Writes are queued in FIFO order and
@@ -649,7 +642,7 @@ Parameters:
 Returns:
 * Boolean, false when the caller should wait for the 'drain' event before
 
-[Buffer](Buffer.md) overload kept for Node compatibility: the [encoding](../../module/ifs/encoding.md) argument is
+[Buffer](Buffer.md) overload: the [encoding](../../module/ifs/encoding.md) argument is
 accepted and ignored, because [Buffer](Buffer.md) data is already binary.
 
 --------------------------
@@ -703,7 +696,6 @@ Stops the flowing read loop after the current chunk: no further `data` or
 `readable` events are delivered until resume(). Data already buffered is
 kept. It has no effect in pull mode (before resume or a data/readable
 listener) and does not undo flowing mode. Returns the stream itself.
-Node.js pauses in the same way but exposes the state through isPaused().
 
 --------------------------
 ### pipe
@@ -715,7 +707,7 @@ Value TTYInputStream.pipe(Value destination,
 ```
 
 Parameters:
-* destination: Value, the destination stream [object](object.md)
+* destination: Value, the destination stream [object](object.md): a native [Stream](Stream.md) or a node:stream compatible [object](object.md)
 * options: Object, pipe options, optional; only `end` is read (default true,
 
 Returns:
@@ -727,11 +719,16 @@ is paused until the destination emits `drain`. At the end of the source
 the destination is ended (unless options.end is false); a source error is
 re-emitted on the destination, and a source close that is not an end
 destroys the destination. The destination receives a `pipe` event with the
-source as its argument. Only the `end` option is read; the other Node.js
-pipe options are ignored. Returns the destination for chaining, while the
+source as its argument. Only the `end` option is read; the other pipe options are ignored. Returns the destination for chaining, while the
 copy itself continues in the background — wait for the destination
 `finish`/`close` before reading its result. See copyTo for a bounded
 synchronous copy.
+
+The destination may be a native [Stream](Stream.md) (a [MemoryStream](MemoryStream.md), a socket, ...) or
+a stream of the `node:stream` compatibility layer. Those are pure-JS
+objects without a native instance, so the parameter stays untyped on
+purpose: the destination only needs the write()/on()/emit() face the copy
+uses.
 
 Example — pipe one stream into another:
 
@@ -766,26 +763,27 @@ Parameters:
 Compatibility no-op in fibjs: a piped copy stops by itself when the source
 ends/errors/closes or the destination closes, and there is no way to
 detach one destination from an active pipe. The argument is accepted and
-ignored; Node.js also emits an `unpipe` event, which fibjs does not.
+ignored, and no `unpipe` event is emitted.
 
 --------------------------
 ### end
 **Ends the stream operation**
 
 ```JavaScript
-Integer TTYInputStream.end() async;
+Stream TTYInputStream.end() async;
 ```
 
 Returns:
-* Integer, returns 0 after the stream has been ended
+* [Stream](Stream.md), returns the current stream [object](object.md)
 
 Flushes the queued writes so far and closes the write side, emitting
 `finish`; when the read side has ended as well the stream closes and emits
-`close`. The direct call returns 0 after the stream has been ended, the
-callback form receives null as its error argument, and `await stm.end()`
-resolves to the same 0. Writing after end is not meaningful, because the
-stream is being closed. The end(data) and end(data, [encoding](../../module/ifs/encoding.md)) overloads
-write one last chunk, utf8 encoded by default, before the same shutdown.
+`close`. The callback form receives null as its error argument, and
+`await stm.end()` resolves once the stream has been ended. Writing after
+end is not meaningful, because the stream is being closed. The end(data)
+and end(data, [encoding](../../module/ifs/encoding.md)) overloads write one last chunk, utf8 encoded by
+default, before the same shutdown. Returns the stream itself, so calls can
+be chained.
 
 Example — end a write stream and observe its events:
 
@@ -815,14 +813,14 @@ fs.rmSync(dir, {
 **Writes the given file buffer to the stream and ends the stream operation**
 
 ```JavaScript
-Integer TTYInputStream.end(Buffer data) async;
+Stream TTYInputStream.end(Buffer data) async;
 ```
 
 Parameters:
 * data: [Buffer](Buffer.md), the file buffer data to write
 
 Returns:
-* Integer, returns 0 after the stream has been ended
+* [Stream](Stream.md), returns the current stream [object](object.md)
 
 Writes the buffer as the final chunk and then ends the stream, with the
 same events and return value as `end()`.
@@ -831,7 +829,7 @@ same events and return value as `end()`.
 **Writes the given file buffer to the stream and ends the stream operation**
 
 ```JavaScript
-Integer TTYInputStream.end(Buffer data,
+Stream TTYInputStream.end(Buffer data,
     String encoding) async;
 ```
 
@@ -840,16 +838,16 @@ Parameters:
 * encoding: String, the [encoding](../../module/ifs/encoding.md); this parameter is ignored because data is of type [Buffer](Buffer.md)
 
 Returns:
-* Integer, returns 0 after the stream has been ended
+* [Stream](Stream.md), returns the current stream [object](object.md)
 
-[Buffer](Buffer.md) overload kept for Node compatibility: the [encoding](../../module/ifs/encoding.md) argument is
+[Buffer](Buffer.md) overload: the [encoding](../../module/ifs/encoding.md) argument is
 accepted and ignored.
 
 --------------------------
 **Writes the given string to the stream and ends the stream operation**
 
 ```JavaScript
-Integer TTYInputStream.end(String data,
+Stream TTYInputStream.end(String data,
     String encoding = "utf8") async;
 ```
 
@@ -858,7 +856,7 @@ Parameters:
 * encoding: String, the [encoding](../../module/ifs/encoding.md) of the string, default is "utf8"
 
 Returns:
-* Integer, returns 0 after the stream has been ended
+* [Stream](Stream.md), returns the current stream [object](object.md)
 
 Encodes the text with the given [encoding](../../module/ifs/encoding.md) (utf8 by default), writes it as
 the final chunk and then ends the stream.
@@ -914,8 +912,7 @@ the number of bytes actually copied; a count of 0 copies nothing. The copy
 runs in the current fiber and waits for the source to end when `bytes` is
 -1, which makes it a simple way to move a whole stream. The destination is
 not closed at the end (call end/close yourself), and a closed source or
-destination throws [20009]. Node.js has no direct equivalent; use pipe or
-stream.pipeline for the event-driven form.
+destination throws [20009]. Use pipe or stream.pipeline for the event-driven form.
 
 Example — copy the first four bytes into another stream:
 
@@ -1057,11 +1054,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object TTYInputStream.on(Object map);
+Object TTYInputStream.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1101,22 +1098,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object TTYInputStream.addListener(Object map);
+Object TTYInputStream.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -1201,11 +1198,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object TTYInputStream.prependListener(Object map);
+Object TTYInputStream.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1238,11 +1235,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object TTYInputStream.once(Object map);
+Object TTYInputStream.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1273,11 +1270,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object TTYInputStream.prependOnceListener(Object map);
+Object TTYInputStream.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1339,11 +1336,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object TTYInputStream.off(Object map);
+Object TTYInputStream.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1368,7 +1365,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -1383,22 +1380,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object TTYInputStream.removeListener(Object map);
+Object TTYInputStream.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -1452,8 +1449,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -1475,32 +1471,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-TTYInputStream.setMaxListeners(Integer n);
+EventEmitter TTYInputStream.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer TTYInputStream.getMaxListeners();
+Integer TTYInputStream.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -1612,7 +1633,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit
@@ -1704,8 +1725,7 @@ Emitted for every chunk once the stream is in flowing mode; attaching this
 listener switches the stream to that mode. The payload is a [Buffer](Buffer.md), or a
 string when setEncoding was called (the parameter is declared as [Buffer](Buffer.md) for
 the binary case). A `readable` workflow consumes the same data through
-read() and emits no data events. Node.js has the same flowing-mode
-semantics.
+read() and emits no data events.
 
 --------------------------
 ### close
@@ -1718,7 +1738,6 @@ event TTYInputStream.close();
 Emitted once after the stream has been closed: at the end of a flowing
 read (auto destroy), after destroy(), or when the runtime closes the
 stream. A plain close() call releases the handle without emitting it.
-Node.js emits close for the same destroy/autoDestroy cases.
 
 --------------------------
 ### error
@@ -1734,6 +1753,5 @@ Parameters:
 Emitted when a read or write fails and by destroy(err). The payload is the
 error value, usually an Error [object](object.md) with `number` and `description`; the
 declared Integer parameter name is historical (destroy(err) emits exactly
-the value it was given, even a non-Error one). Node.js also emits Error
-objects.
+the value it was given, even a non-Error one).
 

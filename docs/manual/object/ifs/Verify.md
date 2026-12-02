@@ -16,12 +16,11 @@ Concepts:
   is named privateKey for historical reasons.
 - **Signatures**: a [Buffer](Buffer.md) or a string decoded with [encoding](../../module/ifs/encoding.md). The default [encoding](../../module/ifs/encoding.md)
   "buffer" is not a character set, so a string signature must pass an explicit
-  [encoding](../../module/ifs/encoding.md) ('[hex](../../module/ifs/hex.md)', '[base64](../../module/ifs/base64.md)', 'utf8'); Node.js decodes a string as utf8 when no
-  [encoding](../../module/ifs/encoding.md) is given. Ed25519/Ed448 are one-shot algorithms and are rejected by this
+  [encoding](../../module/ifs/encoding.md) ('[hex](../../module/ifs/hex.md)', '[base64](../../module/ifs/base64.md)', 'utf8'). Ed25519/Ed448 are one-shot algorithms and are rejected by this
   class; use [crypto.verify](../../module/ifs/crypto.md#verify)(null, data, key, signature) for them.
 - **Result**: verify() returns true or false and finalizes the [object](object.md); a malformed
   signature normally returns false, while an invalid key or an unsupported algorithm
-  throws. Create a new Verify for each check, as Node.js requires.
+  throws. Create a new Verify for each check.
 
 Obtained from:
 - `crypto.createVerify(algorithm)` — the streaming factory; its optional options are
@@ -145,13 +144,13 @@ Unknown charset". Calling update() after verify() is not supported; discard the
 **Verifies the signature of all the data passed in**
 
 ```JavaScript
-Boolean Verify.verify(Buffer | KeyObject | Object | String privateKey,
+Boolean Verify.verify((required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, String dsaEncoding, Integer padding, Integer saltLength) privateKey,
     Buffer | String signature,
     String encoding = "buffer");
 ```
 
 Parameters:
-* privateKey: [Buffer](Buffer.md) | [KeyObject](KeyObject.md) | Object | String, the public key used for verification
+* privateKey: (required [KeyObject](KeyObject.md)|[Buffer](Buffer.md)|String|NObject key, String format, String type, String|[Buffer](Buffer.md) passphrase, String [encoding](../../module/ifs/encoding.md), String namedCurve, Boolean toX25519, String dsaEncoding, Integer padding, Integer saltLength), the public key used for verification
 * signature: [Buffer](Buffer.md) | String, the signature to verify
 * encoding: String, the [encoding](../../module/ifs/encoding.md) of a string signature, default "buffer"
 
@@ -164,8 +163,7 @@ padding, saltLength); a private key is accepted because its public part can be
 derived. Signing and verification must use the same dsaEncoding and RSA padding.
 
 signature may be a [Buffer](Buffer.md) or a string decoded with [encoding](../../module/ifs/encoding.md); passing a string
-without an explicit [encoding](../../module/ifs/encoding.md) throws "[encoding](../../module/ifs/encoding.md): Unknown charset: 'buffer'", which
-differs from Node.js (utf8), so decode the string yourself or pass '[hex](../../module/ifs/hex.md)',
+without an explicit [encoding](../../module/ifs/encoding.md) throws "[encoding](../../module/ifs/encoding.md): Unknown charset: 'buffer'", so decode the string yourself or pass '[hex](../../module/ifs/hex.md)',
 '[base64](../../module/ifs/base64.md)' or 'utf8'. The call finalizes the [object](object.md) and returns true when the
 signature is valid, false for a wrong signature; an invalid key or an
 unsupported algorithm throws.
@@ -193,6 +191,25 @@ const same = crypto.createVerify('SHA256').update('data')
     .verify(publicKey, Buffer.from(signature, 'base64'));
 console.log(same); // true
 ```
+
+--------------------------
+**Verifies a signature with a key given as raw key material**
+
+```JavaScript
+Boolean Verify.verify(Buffer | KeyObject | String privateKey,
+    Buffer | String signature,
+    String encoding = "buffer");
+```
+
+Parameters:
+* privateKey: [Buffer](Buffer.md) | [KeyObject](KeyObject.md) | String, the public key
+* signature: [Buffer](Buffer.md) | String, the signature to verify
+* encoding: String, the [encoding](../../module/ifs/encoding.md) of a string signature
+
+Returns:
+* Boolean, returns true when the signature is valid
+
+The key is used directly and the signature [encoding](../../module/ifs/encoding.md) defaults to DER.
 
 --------------------------
 ### toString

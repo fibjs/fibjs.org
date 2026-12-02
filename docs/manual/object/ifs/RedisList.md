@@ -328,7 +328,7 @@ LLEN. A missing key returns 0.
 **Returns the elements inside the given range**
 
 ```JavaScript
-NArray RedisList.range(Integer start,
+Buffer RedisList.range(Integer start,
     Integer stop);
 ```
 
@@ -337,7 +337,7 @@ Parameters:
 * stop: Integer, the last index of the range; -1 is the last element
 
 Returns:
-* NArray, an array of [Buffer](Buffer.md) elements
+* [Buffer](Buffer.md), an array of [Buffer](Buffer.md) elements
 
 LRANGE. Both offsets are inclusive and a negative offset counts from the tail (-1 is
 the last element), so range(0, -1) returns the whole list. An empty list, a missing key

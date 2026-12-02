@@ -7,7 +7,7 @@ Concepts:
 
 - **Character boundaries**: a JavaScript string is a sequence of Unicode code points, but a UTF-8 character occupies one to four bytes (and a UTF-16 surrogate pair four bytes). A chunk boundary can fall in the middle of a character, and the bytes seen so far are meaningless until the character is complete; the decoder remembers them (`lastNeed`, `lastTotal` and `lastChar` expose that state) and prepends them to the next chunk.
 - **Per-[encoding](../../module/ifs/encoding.md) state**: `utf8` holds at most three bytes; `utf16le`/`ucs2` holds an odd byte or a high surrogate; `base64` holds one or two bytes and adds the missing padding on end; `hex`, `latin1`, `ascii` and the other pass-through codecs have no state at all, so their write is just a per-chunk `[Buffer](Buffer.md)#toString`.
-- **Error behavior**: a malformed UTF-8 sequence yields U+FFFD for the offending part instead of throwing; an unsupported [encoding](../../module/ifs/encoding.md) name is rejected by the constructor with an Error (number 20024), and a non-string argument with a TypeError (number 20005).
+- **Error behavior**: a malformed UTF-8 sequence yields U+FFFD for the offending part instead of throwing; an unsupported [encoding](../../module/ifs/encoding.md) name is rejected by the constructor with an Error (ERR_INVALID_STATE), and a non-string argument with a TypeError (number 20005).
 
 Obtained from:
 - `new StringDecoder([encoding](../../module/ifs/encoding.md))` — create a decoder for one byte stream;
@@ -70,7 +70,7 @@ console.log(base64.write(parts[0]) + base64.write(parts[1]) + base64.end());
 
 Notes:
 
-- The class follows Node.js's `string_decoder.StringDecoder` for the supported encodings and the chunk semantics. The errors differ: fibjs throws an Error with number 20024 for an unknown [encoding](../../module/ifs/encoding.md) where Node throws a TypeError, and `end` does not clear the pending state, so calling it twice returns the flush text twice while Node returns '' the second time.
+- The class follows the `string_decoder.StringDecoder` semantics for the supported encodings and the chunk semantics. An unknown [encoding](../../module/ifs/encoding.md) throws an Error with ERR_INVALID_STATE, and `end` does not clear the pending state, so calling it twice returns the flush text twice.
 - `base32`, `base58` and `base64url` are rejected by the constructor even though `encoding.isEncoding` accepts them: they have no incremental decoder here.
 
 ## Inheritance
@@ -97,7 +97,7 @@ new StringDecoder(String encoding = "utf8");
 Parameters:
 * encoding: String, the [encoding](../../module/ifs/encoding.md) of the byte stream: "utf8", "utf16le", "ucs2", "[base64](../../module/ifs/base64.md)", "[hex](../../module/ifs/hex.md)", "latin1", "binary" or "ascii", default "utf8"
 
-The accepted names are `utf8`/`utf-8`, `utf16le`/`utf-16le`/`ucs2`, `base64`, `hex`, `latin1`/`binary` and `ascii`; the name is normalized (for example `ucs-2` becomes `utf16le`) and the canonical form is exposed by the `encoding` property. A name outside that list throws an Error with number 20024, even when `encoding.isEncoding` reports it as supported, because there is no incremental decoder for it; a non-string argument throws a TypeError with number 20005.
+The accepted names are `utf8`/`utf-8`, `utf16le`/`utf-16le`/`ucs2`, `base64`, `hex`, `latin1`/`binary` and `ascii`; the name is normalized (for example `ucs-2` becomes `utf16le`) and the canonical form is exposed by the `encoding` property. A name outside that list throws an Error with ERR_INVALID_STATE, even when `encoding.isEncoding` reports it as supported, because there is no incremental decoder for it; a non-string argument throws a TypeError with number 20005.
 
 ## Properties
         
@@ -108,7 +108,7 @@ The accepted names are `utf8`/`utf-8`, `utf16le`/`utf-16le`/`ucs2`, `base64`, `h
 Integer StringDecoder.lastNeed;
 ```
 
-Zero when no partial character is pending, otherwise 1-3 for utf8, 1-2 for [base64](../../module/ifs/base64.md) and 1-2 for utf16le. The value is maintained by write and exposed for compatibility with the Node.js internals; it is not cleared by end, and changing it by hand breaks the decoder.
+Zero when no partial character is pending, otherwise 1-3 for utf8, 1-2 for [base64](../../module/ifs/base64.md) and 1-2 for utf16le. The value is maintained by write and exposed for compatibility with the internals; it is not cleared by end, and changing it by hand breaks the decoder.
 
 --------------------------
 ### lastTotal
@@ -218,7 +218,7 @@ Parameters:
 Returns:
 * String, the decoded part of the chunk, '' while a character is incomplete
 
-The write method uses it after consuming the bytes held from the previous chunk; offset selects where the still-undecoded part of buf starts. It reads and updates the same state as write (`lastNeed`, `lastTotal`, `lastChar`), so calling it by hand on a decoder that is also being written leaves the state inconsistent. It is exposed for compatibility with code that mirrors the Node.js internals; use write instead.
+The write method uses it after consuming the bytes held from the previous chunk; offset selects where the still-undecoded part of buf starts. It reads and updates the same state as write (`lastNeed`, `lastTotal`, `lastChar`), so calling it by hand on a decoder that is also being written leaves the state inconsistent. It is exposed for compatibility with code that mirrors the internals; use write instead.
 
 --------------------------
 ### fillLast

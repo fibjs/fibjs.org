@@ -27,7 +27,7 @@ Concepts:
 - **Call styles**: fibjs is synchronous-first. `requestSync`/`getSync`/... block the current fiber
   and return the [HttpResponse](../../object/ifs/HttpResponse.md) directly. The event-style `request`/`get`/... return an [HttpRequest](../../object/ifs/HttpRequest.md)
   immediately and deliver the response later through the callback argument or the `'response'`
-  event; `get` and `head` send automatically like Node.js `http.get`, while `request` and
+  event; `get` and `head` send automatically, while `request` and
   post/put/del/patch wait for `end()` before sending. Each returned [HttpRequest](../../object/ifs/HttpRequest.md) keeps the response
   in its `response` property as well.
 - **keep-alive and connection reuse**: with `keepAlive` enabled (the default) a client returns a
@@ -55,7 +55,7 @@ Concepts:
 - **Compression**: with `enableEncoding` enabled (the default) the client sends
   `Accept-Encoding: gzip, deflate` and transparently decompresses gzip/deflate response bodies,
   removing the `Content-Encoding` and `Content-Length` headers. Set it to false to receive the
-  compressed bytes. `fileHandler` can serve pre-compressed `file.ext.gz` files directly.
+  compressed bytes.
 - **Cookies**: a client with `enableCookie` enabled (the default) stores the `Set-Cookie` headers
   of every response in its `cookies` list and sends the matching cookies back on later requests
   to the same domain and [path](path.md); cookies marked `secure` are only sent over HTTPS.
@@ -67,10 +67,11 @@ Concepts:
   `cert`, `key`, `passphrase`, `ciphers`, `secureProtocol` and `rejectUnauthorized`), so an HTTPS
   client can trust a private CA or present a client certificate. Passing a [SecureContext](../../object/ifs/SecureContext.md) [object](../../object/ifs/object.md)
   creates the client directly from it.
-- **Node.js differences**: `require('https')` returns this same [module](module.md), there is no separate
-  https [module](module.md) and no `globalAgent`; the sync functions have no Node equivalent; Node has no
-  cookie jar and does not follow redirects or decompress bodies automatically; a Node-style
-  `request.setTimeout` only emits an event while a fibjs timeout fails the request; and Node
+- **Aliases and unsupported options**: `require('https')` returns this same [module](module.md), there is no separate
+  https [module](module.md) and no `globalAgent`; the [module](module.md) also provides synchronous forms of the
+  request functions; the client keeps a cookie jar and follows redirects and decompresses
+  bodies automatically; `request.setTimeout` sets the connection idle timeout and runs its
+  callback when it expires; and the
   options such as `auth`, `createConnection`, `lookup`, `family`, `insecureHTTPParser`,
   `joinDuplicateHeaders`, `localPort` and `socketPath` are not supported (basic authentication
   can be written into the URL as `http://user:pass@host/`).
@@ -198,11 +199,11 @@ Notes:
   response arrives.
 - `maxChunkSize` (default 2 MB) limits one chunk of a chunked message; `maxBodySize` (default -1)
   limits the whole body in MB and `maxHeadersCount`/`maxHeaderSize` limit the request headers.
-  A body that exceeds `maxBodySize` fails with error 20024.
+  A body that exceeds `maxBodySize` fails with ERR_INVALID_STATE.
 - `http.cookies`, the [module](module.md) properties and the [module](module.md)-level request functions all operate on one
   hidden [global](global.md) client, so `http.cookies` only contains the cookies collected through them.
-- `fileHandler` generates `Cache-Control`, `Last-Modified` and the gzip variants of files when
-  asked to; see its own documentation for the options.
+- `fileHandler` generates `Cache-Control` and `Last-Modified` headers when asked to; see its
+  own documentation for the options.
 
 ## Objects
         
@@ -215,8 +216,7 @@ HttpRequest http.Request;
 
 Same [object](../../object/ifs/object.md) as the [HttpRequest](../../object/ifs/HttpRequest.md) class: `new [http.Request](http.md#Request)()` creates an empty request and
 `new [http.Request](http.md#Request)([url](url.md), opts)` creates one from a URL and options following the Fetch Request
-constructor. Node.js exposes the client-side counterpart as http.ClientRequest and the
-server-side received message as [http.IncomingMessage](http.md#IncomingMessage) (the `IncomingMessage` alias below).
+constructor; the `IncomingMessage` alias below covers the received-message spelling.
 
 --------------------------
 ### IncomingMessage
@@ -226,7 +226,7 @@ server-side received message as [http.IncomingMessage](http.md#IncomingMessage) 
 HttpRequest http.IncomingMessage;
 ```
 
-Provided so that code written for the Node.js name [http.IncomingMessage](http.md#IncomingMessage) keeps working; the
+Provided so that code written for the `http.IncomingMessage` name keeps working; the
 [object](../../object/ifs/object.md) is the [HttpRequest](../../object/ifs/HttpRequest.md) class itself, not a separate class.
 
 --------------------------
@@ -239,8 +239,7 @@ HttpResponse http.Response;
 
 Same [object](../../object/ifs/object.md) as the [HttpResponse](../../object/ifs/HttpResponse.md) class: servers build the reply through the `response`
 property of an [HttpRequest](../../object/ifs/HttpRequest.md), and clients receive one from the sync request functions or from
-`fetch`. Node.js calls the server-side reply [http.ServerResponse](http.md#ServerResponse) (the `ServerResponse` alias
-below) and the client-side reply [http.IncomingMessage](http.md#IncomingMessage).
+`fetch`; the `ServerResponse` alias below is the same class.
 
 --------------------------
 ### ServerResponse
@@ -250,7 +249,7 @@ below) and the client-side reply [http.IncomingMessage](http.md#IncomingMessage)
 HttpResponse http.ServerResponse;
 ```
 
-Provided so that code written for the Node.js name [http.ServerResponse](http.md#ServerResponse) keeps working; the
+Provided so that code written for the `http.ServerResponse` name keeps working; the
 [object](../../object/ifs/object.md) is the [HttpResponse](../../object/ifs/HttpResponse.md) class itself, not a separate class.
 
 --------------------------
@@ -276,7 +275,7 @@ HttpCookie http.Cookie;
 
 Same [object](../../object/ifs/object.md) as the [HttpCookie](../../object/ifs/HttpCookie.md) class: `new [http.Cookie](http.md#Cookie)(name, value, opts)` creates one from
 its parts, and every [HttpMessage](../../object/ifs/HttpMessage.md) exposes the cookies it carries through the `cookies`
-property. Node.js has no cookie class; the cookie jar is a fibjs feature of [HttpClient](../../object/ifs/HttpClient.md).
+property; the cookie jar is a feature of [HttpClient](../../object/ifs/HttpClient.md).
 
 --------------------------
 ### Server
@@ -288,8 +287,7 @@ HttpServer http.Server;
 
 Same [object](../../object/ifs/object.md) as the [HttpServer](../../object/ifs/HttpServer.md) class, which derives from [TcpServer](../../object/ifs/TcpServer.md): `new [http.Server](http.md#Server)(port,
 handler)` binds a port immediately and `new [http.Server](http.md#Server)(handler)` requires `listen()` before
-it serves. Use `HttpsServer` for TLS; Node.js exposes the same role as [http.Server](http.md#Server) with
-`createServer`.
+it serves. Use `HttpsServer` for TLS; the `createServer` factory returns one as well.
 
 --------------------------
 ### Client
@@ -301,8 +299,7 @@ HttpClient http.Client;
 
 `new [http.Client](http.md#Client)(options)` creates a client with its own connection pool, cookie jar and
 defaults; the [module](module.md)-level request functions use a hidden client with the [module](module.md) properties
-as its configuration. Node.js splits this role between [http.Agent](http.md#Agent) (connection pooling) and
-http.globalAgent (the shared default), which fibjs has no direct equivalent of.
+as its configuration.
 
 --------------------------
 ### Agent
@@ -312,7 +309,7 @@ http.globalAgent (the shared default), which fibjs has no direct equivalent of.
 HttpClient http.Agent;
 ```
 
-Provided so that code written for the Node.js name [http.Agent](http.md#Agent) keeps working; the [object](../../object/ifs/object.md) is
+Provided so that code written for the `http.Agent` name keeps working; the [object](../../object/ifs/object.md) is
 the [HttpClient](../../object/ifs/HttpClient.md) class itself. A client can be passed to a single request with the `agent`
 option instead of being used for every request.
 
@@ -324,8 +321,7 @@ option instead of being used for every request.
 HttpsServer http.HttpsServer;
 ```
 
-Same [object](../../object/ifs/object.md) as the [HttpsServer](../../object/ifs/HttpsServer.md) class, which combines [TcpServer](../../object/ifs/TcpServer.md) with a [SecureContext](../../object/ifs/SecureContext.md);
-Node.js exposes the same role through https.createServer and https.Server.
+Same [object](../../object/ifs/object.md) as the [HttpsServer](../../object/ifs/HttpsServer.md) class, which combines [TcpServer](../../object/ifs/TcpServer.md) with a [SecureContext](../../object/ifs/SecureContext.md).
 
 --------------------------
 ### Handler
@@ -336,7 +332,7 @@ HttpHandler http.Handler;
 ```
 
 Same [object](../../object/ifs/object.md) as the [HttpHandler](../../object/ifs/HttpHandler.md) class, which wraps a plain function into a handler [object](../../object/ifs/object.md)
-that can be mounted on a server, a [Chain](../../object/ifs/Chain.md) or a [Routing](../../object/ifs/Routing.md); Node.js has no equivalent class.
+that can be mounted on a server, a [Chain](../../object/ifs/Chain.md) or a [Routing](../../object/ifs/Routing.md).
 
 --------------------------
 ### Repeater
@@ -346,8 +342,7 @@ that can be mounted on a server, a [Chain](../../object/ifs/Chain.md) or a [Rout
 HttpRepeater http.Repeater;
 ```
 
-Same [object](../../object/ifs/object.md) as the [HttpRepeater](../../object/ifs/HttpRepeater.md) class, which forwards requests to another http(s) address;
-Node.js has no equivalent class.
+Same [object](../../object/ifs/object.md) as the [HttpRepeater](../../object/ifs/HttpRepeater.md) class, which forwards requests to another http(s) address.
 
 ## Static Methods
         
@@ -355,11 +350,11 @@ Node.js has no equivalent class.
 **Creates an http server**
 
 ```JavaScript
-static HttpServer http.createServer(Function(HttpRequest req, HttpResponse res) => Value hdlr);
+static HttpServer http.createServer(Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
-* hdlr: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | Function([HttpRequest](../../object/ifs/HttpRequest.md) req, [HttpResponse](../../object/ifs/HttpResponse.md) res) => Value | Object | String, the request handler
+* hdlr: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](../../object/ifs/HttpRequest.md) req, [HttpResponse](../../object/ifs/HttpResponse.md) res) => void, the request handler
 
 Returns:
 * [HttpServer](../../object/ifs/HttpServer.md), returns an [HttpServer](../../object/ifs/HttpServer.md) [object](../../object/ifs/object.md) that is not bound to a port; call listen() to start it
@@ -372,8 +367,7 @@ hdlr may be given in any of these forms:
 - a [path](path.md) or address string: a directory served as static files, or an `http(s)://` address forwarded by a repeater.
 
 The returned server is not bound to a port: call `listen(port)` (or `start()` after a port
-was given to the constructor) to serve requests. Node.js `http.createServer` accepts only
-the function form and returns a server that must be started with `listen()` as well.
+was given to the constructor) to serve requests.
 
 Example — a router map with captured segments:
 
@@ -398,12 +392,12 @@ server.stop();
 
 ```JavaScript
 static HttpServer http.createServer(Object | SecureContext options,
-    Function(HttpRequest req, HttpResponse res) => Value hdlr);
+    Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
 * options: Object | [SecureContext](../../object/ifs/SecureContext.md), the secure context or the TLS options used to create one
-* hdlr: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | Function([HttpRequest](../../object/ifs/HttpRequest.md) req, [HttpResponse](../../object/ifs/HttpResponse.md) res) => Value | Object | String, the request handler
+* hdlr: [Handler](../../object/ifs/Handler.md) | [Handler](../../object/ifs/Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](../../object/ifs/HttpRequest.md) req, [HttpResponse](../../object/ifs/HttpResponse.md) res) => void, the request handler
 
 Returns:
 * [HttpServer](../../object/ifs/HttpServer.md), returns an [HttpsServer](../../object/ifs/HttpsServer.md) [object](../../object/ifs/object.md) that is not bound to a port; call listen() to start it
@@ -435,8 +429,7 @@ Parameters:
 Returns:
 * [Handler](../../object/ifs/Handler.md), returns a static file handler for processing http messages
 
-fileHandler supports gzip pre-compression: when the request accepts gzip [encoding](encoding.md) and a filename.ext.gz file exists at the same [path](path.md), this file is returned directly,
-thus avoiding server load caused by repeated compression. Directory requests serve
+fileHandler serves static files from a directory. Directory requests serve
 index.html when it exists, and `autoIndex` additionally allows listing the directory when
 no index file is found.
 
@@ -454,9 +447,6 @@ Parameters:
 
 Returns:
 * [Handler](../../object/ifs/Handler.md), returns a static file handler for processing http messages
-
-fileHandler supports gzip pre-compression: when the request accepts gzip [encoding](encoding.md) and a filename.ext.gz file exists at the same [path](path.md), this file is returned directly,
-thus avoiding server load caused by repeated compression.
 
 Meanings of the options fields:
 - autoIndex: Boolean, whether browsing directory files is supported, default false, not supported
@@ -950,7 +940,7 @@ Parameters:
 Returns:
 * [HttpRequest](../../object/ifs/HttpRequest.md), returns an [HttpRequest](../../object/ifs/HttpRequest.md) [object](../../object/ifs/object.md) (listen to the 'response' event to receive the response)
 
-Like Node.js [http.get](http.md#get), the returned request is sent automatically without calling `end()`;
+The returned request is sent automatically without calling `end()`;
 the response is delivered to the callback or the `'response'` event and stored in the
 `response` property. A GET request carries no body.
 
@@ -989,7 +979,7 @@ Parameters:
 Returns:
 * [HttpRequest](../../object/ifs/HttpRequest.md), returns an [HttpRequest](../../object/ifs/HttpRequest.md) [object](../../object/ifs/object.md)
 
-The request is sent automatically (no `end()` needed), like Node.js [http.get](http.md#get); the callback
+The request is sent automatically (no `end()` needed); the callback
 receives the [HttpResponse](../../object/ifs/HttpResponse.md) when it arrives. See the get([url](url.md), opts) overload for the options.
 
 --------------------------
@@ -1008,7 +998,7 @@ Returns:
 * [HttpRequest](../../object/ifs/HttpRequest.md), returns an [HttpRequest](../../object/ifs/HttpRequest.md) [object](../../object/ifs/object.md)
 
 The request is sent automatically without calling `end()`; the callback receives the
-[HttpResponse](../../object/ifs/HttpResponse.md) when it arrives, the same behavior as `http.get` in Node.js.
+[HttpResponse](../../object/ifs/HttpResponse.md) when it arrives, the same behavior as `http.get`.
 
 --------------------------
 ### postSync
@@ -1448,11 +1438,11 @@ The request is sent automatically without calling `end()`; the callback receives
 **Dynamically configures proxy support from environment variables**
 
 ```JavaScript
-static Function() => Value http.setGlobalProxyFromEnv(Object proxyEnv = {});
+static Function() => Value http.setGlobalProxyFromEnv(StringMap proxyEnv = {});
 ```
 
 Parameters:
-* proxyEnv: Object, [object](../../object/ifs/object.md) containing the proxy configuration. If not provided, [process.env](process.md#env) is read.
+* proxyEnv: [StringMap](../../object/ifs/StringMap.md), [object](../../object/ifs/object.md) containing the proxy configuration. If not provided, [process.env](process.md#env) is read.
 
 Returns:
 * Function() => Value, a callable function used to restore the original proxy configuration
@@ -1549,18 +1539,89 @@ console.log(resp.json()); // { ok: true, path: '/status' }
 server.stop();
 ```
 
+--------------------------
+### validateHeaderName
+**Validates a header name without writing it anywhere**
+
+```JavaScript
+static http.validateHeaderName(Value name);
+```
+
+Parameters:
+* name: Value, the candidate header name
+
+Throws when `name` is not a valid HTTP token, which is what a header name has to
+be: one or more characters of the RFC 7230 token set, so no space, colon, comma,
+control character or non-ASCII byte. Any non-string value is rejected the same
+way, because a header name is never obtained by converting something else.
+
+This is the validation `Node.js` exposes as [http.validateHeaderName](http.md#validateHeaderName). fibjs does not
+apply it in the header-writing paths (setHeader, [Headers](../../object/ifs/Headers.md)#set, the response
+constructors), so it is here for code that validates input before handing it to
+one of them; calling it does not make those paths stricter.
+
+Example — reject a name before it reaches the header collection:
+
+```JavaScript
+const http = require('http');
+
+http.validateHeaderName('x-request-id'); // ok
+try {
+    http.validateHeaderName('x request id');
+} catch (e) {
+    console.log(e.code); // ERR_INVALID_HTTP_TOKEN
+}
+```
+
+--------------------------
+### validateHeaderValue
+**Validates a header value without writing it anywhere**
+
+```JavaScript
+static http.validateHeaderValue(String name,
+    Value value);
+```
+
+Parameters:
+* name: String, the header the value belongs to, used in the error message
+* value: Value, the candidate value
+
+Throws when `value` is undefined, or when it contains a character a header field
+cannot carry: a NUL, CR or LF (the sequence CRLF would end the field and start
+another) or any byte outside the latin1 range. Everything else is accepted,
+including null, numbers and booleans, which are sent as their string form - the
+same leniency the header-writing paths already have.
+
+This is the validation `Node.js` exposes as [http.validateHeaderValue](http.md#validateHeaderValue). `name` is
+only used in the error message, exactly like Node's; a bogus name does not make
+the call fail, check it with validateHeaderName when both come from outside. As
+with validateHeaderName, fibjs does not apply this in the writing paths.
+
+Example — reject a value that would split the header block:
+
+```JavaScript
+const http = require('http');
+
+http.validateHeaderValue('x-trace', 'a b'); // ok
+try {
+    http.validateHeaderValue('x-trace', 'a\r\nx-evil: 1');
+} catch (e) {
+    console.log(e.code); // ERR_INVALID_CHAR
+}
+```
+
 ## Static Properties
         
 ### STATUS_CODES
-**Object, Returns the collection of standard HTTP response status codes and their short descriptions**
+**[StringMap](../../object/ifs/StringMap.md), Returns the collection of standard HTTP response status codes and their short descriptions**
 
 ```JavaScript
-static readonly Object http.STATUS_CODES;
+static readonly StringMap http.STATUS_CODES;
 ```
 
 An [object](../../object/ifs/object.md) whose keys are the three-digit status codes and whose values are the reason
-phrases, for example STATUS_CODES[404] === 'Not Found'; same shape as the Node.js
-[http.STATUS_CODES](http.md#STATUS_CODES) [object](../../object/ifs/object.md).
+phrases, for example STATUS_CODES[404] === 'Not Found'. The returned dictionary is a
+fresh [StringMap](../../object/ifs/StringMap.md) snapshot.
 
 --------------------------
 ### METHODS
@@ -1571,7 +1632,7 @@ static readonly String http.METHODS;
 ```
 
 The parser accepts any token method, but this is the list it knows by name (currently 34
-entries such as 'GET', 'POST' and 'HEAD'), the same role as the Node.js [http.METHODS](http.md#METHODS) list.
+entries such as 'GET', 'POST' and 'HEAD').
 
 --------------------------
 ### cookies
@@ -1596,7 +1657,7 @@ static Boolean http.keepAlive;
 Enabled by default. When enabled, a connection that finished a request is kept in the
 client pool and reused for later requests to the same host until `poolTimeout` expires.
 Set to false to open one connection per request. A per-request `keepAlive` option overrides
-this setting. Node.js defaults its Agent to keepAlive false instead.
+this setting.
 
 --------------------------
 ### timeout
@@ -1608,7 +1669,7 @@ static Integer http.timeout;
 
 Default 0, which means no timeout. The timeout covers a whole request; when it expires the
 request fails with error number 20021. A per-request `timeout` option overrides this
-setting. Node.js only emits a 'timeout' event and leaves the request running.
+setting.
 
 --------------------------
 ### enableCookie
@@ -1619,8 +1680,7 @@ static Boolean http.enableCookie;
 ```
 
 When enabled, Set-Cookie headers are stored in `cookies` and matching cookies are sent
-back with later requests. Set to false to ignore cookies completely. Node.js http has no
-cookie handling; libraries manage cookies themselves.
+back with later requests. Set to false to ignore cookies completely.
 
 --------------------------
 ### autoRedirect
@@ -1633,7 +1693,7 @@ static Boolean http.autoRedirect;
 When enabled, 301, 302, 303, 307 and 308 responses are followed automatically; 303 switches
 the request to GET and drops the body. There is no redirect count limit, but a URL visited
 twice raises a cyclic redirect error. When disabled, the redirect response itself is
-returned. Node.js never follows redirects automatically.
+returned.
 
 --------------------------
 ### enableEncoding
@@ -1669,18 +1729,17 @@ static Integer http.maxHeadersCount;
 ```
 
 Applies to the messages parsed and generated by the [module](module.md)-level client; a message can
-override it through its own `maxHeadersCount` property. Node.js defaults to 1000.
+override it through its own `maxHeadersCount` property.
 
 --------------------------
 ### maxHeaderSize
-**Integer, Queries and sets the maximum request header size in bytes, default 8192**
+**Integer, Queries and sets the maximum response header block size in bytes, default 8192**
 
 ```JavaScript
 static Integer http.maxHeaderSize;
 ```
 
-A request whose headers exceed the limit is rejected. Node.js defaults to 16384 bytes and
-allows per-server or per-request overrides, which fibjs does not expose at this level.
+A response whose header block exceeds the limit is rejected.
 
 --------------------------
 ### maxChunkSize
@@ -1691,7 +1750,7 @@ static Integer http.maxChunkSize;
 ```
 
 Limits one chunk of a chunked request or response body; a chunk larger than the limit is
-rejected. Not a Node.js option.
+rejected.
 
 --------------------------
 ### maxBodySize
@@ -1701,9 +1760,9 @@ rejected. Not a Node.js option.
 static Integer http.maxBodySize;
 ```
 
-A response whose body exceeds the limit fails with error number 20024; 0 rejects every
+A response whose body exceeds the limit fails with ERR_INVALID_STATE; 0 rejects every
 body. Requests with a body larger than the limit are also rejected. A HEAD response is
-exempt because it has no body. Not a Node.js option.
+exempt because it has no body.
 
 --------------------------
 ### userAgent
@@ -1714,7 +1773,7 @@ static String http.userAgent;
 ```
 
 Default 'curl/8.14.1'. Sent as the User-Agent header when the request does not set one;
-assign an empty string to omit the header. Node.js sends no User-Agent by default.
+assign an empty string to omit the header.
 
 --------------------------
 ### poolTimeout
@@ -1736,5 +1795,5 @@ static Integer http.maxFreeSockets;
 ```
 
 The [module](module.md)-level client keeps one idle list for all hosts and drops the oldest entries
-beyond this number; Node.js applies maxFreeSockets per host instead.
+beyond this number.
 

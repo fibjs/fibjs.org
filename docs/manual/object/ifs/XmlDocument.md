@@ -184,7 +184,7 @@ The returned [XmlDocumentType](XmlDocumentType.md) is the doctype child node its
 `childNodes[0]` when the declaration comes first). An HTML document parsed from
 `<!DOCTYPE html>` keeps it as well; a document built with the create* factories has
 none. A document accepts at most one doctype - appending a second throws an Error
-(20024). removeChild clears the slot, while [XmlNode.remove](XmlNode.md#remove)() and adoptNode() detach the
+(ERR_INVALID_STATE). removeChild clears the slot, while [XmlNode.remove](XmlNode.md#remove)() and adoptNode() detach the
 node without clearing it, so this property then keeps reporting the detached doctype.
 
 --------------------------
@@ -196,7 +196,7 @@ readonly XmlElement XmlDocument.documentElement;
 ```
 
 A document holds at most one element; appendChild/insertBefore/replaceChild reject a
-second one with an Error (20024). removeChild (and replaceChild) release the slot: after
+second one with an Error (ERR_INVALID_STATE). removeChild (and replaceChild) release the slot: after
 removing the root this property reads null and another element can be appended. The
 slot is a document-level field, so the generic [XmlNode.remove](XmlNode.md#remove)() and adoptNode() do not
 release it - they detach the element but the document still reports it here and keeps
@@ -497,7 +497,7 @@ corresponding limit):
 })
 ```
 
-Exceeding a limit throws an Error (20024); malformed XML throws the same error with the
+Exceeding a limit throws an Error (ERR_INVALID_STATE); malformed XML throws the same error with the
 line and column in the message. A non-number option throws a TypeError (20004), and a
 source that is neither string nor [Buffer](Buffer.md) throws a TypeError (20005). The member returns
 nothing.
@@ -773,7 +773,7 @@ Returns:
 deep defaults to true, so the whole subtree is copied; false imports only the node
 itself (an element still brings its attributes). The source stays in its document and
 is unchanged, while the copy and its subtree are owned by this document and have no
-parent. A Document node cannot be imported (Error 20024); a non-node argument throws a
+parent. A Document node cannot be imported (ERR_INVALID_STATE); a non-node argument throws a
 TypeError (20005). Use adoptNode to move a node instead of copying it.
 
 ```JavaScript
@@ -807,7 +807,7 @@ the same [object](object.md) is returned; no copy is made. Adopting the document
 (or doctype) detaches it, but like [XmlNode.remove](XmlNode.md#remove)() this [path](../../module/ifs/path.md) does not release the
 document-level slot: documentElement (doctype) keeps reporting the detached node and a
 second element (doctype) is rejected - use removeChild first when the node must be
-replaced. A Document node cannot be adopted (Error 20024); a non-node argument throws a
+replaced. A Document node cannot be adopted (ERR_INVALID_STATE); a non-node argument throws a
 TypeError (20005). Inserting a node into another document adopts it implicitly - see
 [XmlNode](XmlNode.md).
 
@@ -827,7 +827,7 @@ Returns:
 
 The search covers the whole document, documentElement included, and returns the first
 match in document order or null when nothing matches; a document without a root element
-also returns null. An invalid selector throws a SyntaxError (20024). The supported
+also returns null. An invalid selector throws a SyntaxError (ERR_INVALID_STATE). The supported
 selector grammar is listed in the [XmlElement](XmlElement.md) class comment; querySelectorAll returns
 every match as a snapshot. See [XmlElement.querySelector](XmlElement.md#querySelector) for the descendant-only variant.
 
@@ -848,7 +848,7 @@ Returns:
 The search covers the whole document, documentElement included. The returned
 [XmlNodeList](XmlNodeList.md) is a snapshot in document order that holds strong references to its nodes:
 a later mutation does not change it, query again after changing the tree. A document
-without a root element returns null; an invalid selector throws a SyntaxError (20024).
+without a root element returns null; an invalid selector throws a SyntaxError (ERR_INVALID_STATE).
 
 --------------------------
 ### hasChildNodes
@@ -984,7 +984,7 @@ Parameters:
 Returns:
 * [XmlNode](XmlNode.md), returns the inserted node
 
-refChild must already be a child of this node, otherwise an Error (20024) is thrown.
+refChild must already be a child of this node, otherwise an Error (ERR_INVALID_STATE) is thrown.
 If newChild already has a parent it is moved here (it leaves the old tree first), a
 DocumentFragment is spliced as its children, and a node owned by another document is
 adopted (its ownerDocument changes). Inserting a node into its own descendant is
@@ -1009,7 +1009,7 @@ Returns:
 
 This member has no counterpart in the standard DOM (use insertBefore with the next
 sibling instead). It behaves like insertBefore, but the node is placed after refChild,
-which must already be a child of this node (Error 20024 otherwise). Moving, fragment
+which must already be a child of this node (ERR_INVALID_STATE otherwise). Moving, fragment
 splicing and cross-document adoption follow the same rules.
 
 --------------------------
@@ -1032,7 +1032,7 @@ The child rules of the parent still apply: a document accepts one element, one d
 processing instructions, comments and a fragment, but no text; an element accepts
 elements, text, CDATA, entity references, processing instructions, comments and
 fragments. A cycle (inserting an ancestor) or a disallowed node type throws an Error
-(20024); a non-node argument throws a TypeError (20005).
+(ERR_INVALID_STATE); a non-node argument throws a TypeError (20005).
 
 ```JavaScript
 const xml = require('xml');
@@ -1062,7 +1062,7 @@ Parameters:
 Returns:
 * [XmlNode](XmlNode.md), returns the replaced (old) child node
 
-oldChild must be a child of this node (Error 20024 otherwise); it is detached and
+oldChild must be a child of this node (ERR_INVALID_STATE otherwise); it is detached and
 returned. newChild is inserted at its position under the same rules as insertBefore,
 including fragment splicing, moving and cross-document adoption. When newChild equals
 oldChild the call is a no-op that returns the node.
@@ -1081,7 +1081,7 @@ Parameters:
 Returns:
 * [XmlNode](XmlNode.md), returns the removed node
 
-oldChild must be a child of this node, otherwise an Error (20024) is thrown; the child
+oldChild must be a child of this node, otherwise an Error (ERR_INVALID_STATE) is thrown; the child
 is detached with its subtree intact and returned. Removing the document element from a
 document sets documentElement to null, after which another element may be appended. A
 non-node argument throws a TypeError (20005).

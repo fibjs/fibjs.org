@@ -26,7 +26,7 @@ Concepts:
   without removing. The count form caps a positive count at the set size, repeats members
   for a negative count and returns an empty array for a missing key.
 - **Type conflicts**: a member called on a key that holds another type fails with the
-  server error (number 20024).
+  server error (ERR_INVALID_STATE).
 
 Obtained from:
 - `rdb.getSet(key)` — the only factory, where rdb is the [Redis](Redis.md) [object](object.md) returned by
@@ -230,11 +230,11 @@ rdb.close();
 **Returns every member of the set**
 
 ```JavaScript
-NArray RedisSet.members();
+Buffer RedisSet.members();
 ```
 
 Returns:
-* NArray, the members as an array of Buffers
+* [Buffer](Buffer.md), the members as an array of Buffers
 
 SMEMBERS. The result is an array of Buffers in no defined order: the server returns
 the members in its internal hash table order, so sort the array when the order

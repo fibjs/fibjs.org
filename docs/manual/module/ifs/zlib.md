@@ -16,11 +16,15 @@ Capabilities:
   `createInflateRaw`, `createGunzip` and `createUnzip` decompress into another stream and
   accept an output size limit;
 - **Codec objects**: `Gzip`, `Gunzip`, `Deflate`, `Inflate`, `DeflateRaw`, `InflateRaw`
-  and `Unzip` are synchronous, Node.js compatible codec classes with explicit flush
+  and `Unzip` are synchronous codec classes with explicit flush
   control, kept for packages such as minizlib and tar;
+- **zstd**: `zstdCompress`/`zstdDecompress` and their `...To` forms, the
+  `createZstdCompress`/`createZstdDecompress` stream wrappers and the `[ZstdCompress](../../object/ifs/ZstdCompress.md)`/
+  `ZstdDecompress` codec classes cover the zstd frame format through the bundled
+  libzstd; `crc32` computes the checksum the gzip and [zip](zip.md) trailers use;
 - **Constants**: `NO_COMPRESSION`, `BEST_SPEED`, `BEST_COMPRESSION` and
   `DEFAULT_COMPRESSION`, plus the `constants` [object](../../object/ifs/object.md) with the flush flags, strategies,
-  format identifiers and error codes.
+  format identifiers, error codes and the zstd parameter and strategy [constants](constants.md).
 
 Concepts:
 
@@ -33,15 +37,18 @@ Concepts:
 - **`zip` and `unzip`**: kept for compatibility with older fibjs code. In this build
   `zip` produces the same zlib-format stream as `deflate`, and `unzip` auto-detects gzip
   (first bytes 1f 8b, needs at least the 10-byte header) or zlib (first byte 0x78) and
-  rejects raw deflate, matching Node.js. Format detection looks at the first bytes of the
+  rejects raw deflate. Format detection looks at the first bytes of the
   input, which matters for the streaming forms.
 - **Compression level**: accepted as an integer or as `{ level }`. `DEFAULT_COMPRESSION`
   (-1) balances speed and ratio, 0 stores without compressing, 1 is the fastest and 9
-  gives the smallest output. The one-shot functions and `createZip` clamp out-of-range
-  values, but the codec constructors pass them to zlib unchanged: an invalid level,
-  windowBits, memLevel or strategy leaves the codec closed and the first `_processChunk`
-  throws ERR_ZLIB_BINDING_CLOSED. A higher level costs CPU time and memory, and the gain
-  shrinks as the level rises.
+  gives the smallest output. An out-of-range level throws a RangeError with code
+  `ERR_OUT_OF_RANGE` - from the one-shot functions and from the codec constructors
+  alike - rather than being clamped, so a mistyped level is reported instead of
+  quietly producing a different stream. `createZip` is the exception: its `level` is
+  an integer parameter and the stream is built with it clamped, because a constructor
+  has no way to report a failure. An invalid windowBits, memLevel or strategy leaves
+  the codec closed and the first `_processChunk` throws ERR_ZLIB_BINDING_CLOSED. A
+  higher level costs CPU time and memory, and the gain shrinks as the level rises.
 - **Flush modes and streaming**: the codec classes and the stream wrappers expose the
   zlib flush flags. `Z_NO_FLUSH` (0) absorbs input and emits only what is convenient, so
   a call may return an empty [Buffer](../../object/ifs/Buffer.md); `Z_SYNC_FLUSH` (2) emits everything produced so far
@@ -53,14 +60,15 @@ Concepts:
   (gzip 31, zlib 15, raw -15, unzip 47 by default; an explicit value also selects the
   container, so `new [zlib.Gzip](zlib.md#Gzip)({ windowBits: 15 })` writes zlib format), `memLevel`
   (1 to 9, default 8) and `strategy` (`Z_DEFAULT_STRATEGY` 0, `Z_FILTERED` 1,
-  `Z_HUFFMAN_ONLY` 2, `Z_RLE` 3, `Z_FIXED` 4). The Node.js options `dictionary`,
-  `chunkSize`, `flush` and `finishFlush` have no equivalent in fibjs.
-- **Results and errors**: decompressing to zero bytes returns null instead of an empty
-  [Buffer](../../object/ifs/Buffer.md), and input that ends early is decoded up to its last complete output without an
-  error, where Node.js raises Z_BUF_ERROR. Wrong-format or corrupt data throws an Error
-  with `code` `Z_DATA_ERROR` (number 20024, message "data error"); a closed codec throws
-  ERR_ZLIB_BINDING_CLOSED; exceeding maxSize/maxOutputLength throws a RangeError
-  (number 20013).
+  `Z_HUFFMAN_ONLY` 2, `Z_RLE` 3, `Z_FIXED` 4). The options `dictionary`,
+  `chunkSize`, `flush` and `finishFlush` are not supported.
+- **Results and errors**: decompressing to zero bytes returns an empty [Buffer](../../object/ifs/Buffer.md), and an
+  input that ends before its stream does fails with `Z_BUF_ERROR` (the end of stream was
+  never reached, so the output is incomplete). Wrong-format or corrupt data throws an
+  Error with `code` `Z_DATA_ERROR` (ERR_INVALID_STATE, message "data error"); a closed
+  codec throws ERR_ZLIB_BINDING_CLOSED; exceeding maxSize/maxOutputLength throws a
+  RangeError (number 20013) with code `ERR_BUFFER_TOO_LARGE`. A `level` outside -1..9
+  throws a RangeError with code `ERR_OUT_OF_RANGE` instead of being clamped.
 - **Call forms**: every `async` member blocks the calling fiber when called without a
   callback, accepts a trailing `(err, result)` callback, and has `...Sync`/`...Async`
   aliases plus a promise-returning form under `zlib.promises`. The codec classes are
@@ -154,12 +162,11 @@ try {
 console.log(zlib.zip(text).equals(deflated)); // true
 ```
 
-Notes: Node.js `zlib.createGzip()` returns a Transform stream, while fibjs
-`zlib.createGzip(to)` wraps an existing destination stream and the returned [object](../../object/ifs/object.md) is
-write-only (reading from it throws [20009]). Node.js also accepts TypedArrays and
-DataViews in the one-shot functions, while fibjs accepts [Buffer](../../object/ifs/Buffer.md) and string (utf8); the
-options `dictionary`, `chunkSize`, `info`, `flush` and `finishFlush` are not supported.
-In return fibjs adds `zip`/`unzip`, the blocking and Sync/Async call forms and the
+Notes: `zlib.createGzip(to)` wraps an existing destination stream and the returned [object](../../object/ifs/object.md) is
+write-only (reading from it throws [20009]); the one-shot functions accept [Buffer](../../object/ifs/Buffer.md) and
+string (utf8). The options `dictionary`, `chunkSize`, `info`, `flush` and
+`finishFlush` are not supported.
+The [module](module.md) adds `zip`/`unzip`, the blocking and Sync/Async call forms and the
 `zlib.promises` namespace.
 
 ## Objects
@@ -262,17 +269,64 @@ Build an instance with `new [zlib.Unzip](zlib.md#Unzip)(opts)`; it decompresses 
 data and detects the format from the first bytes of the input. Use it when the
 container is not known in advance.
 
+--------------------------
+### ZstdCompress
+**The [ZstdCompress](../../object/ifs/ZstdCompress.md) codec class, see [ZstdCompress](../../object/ifs/ZstdCompress.md)**
+
+```JavaScript
+ZstdCompress zlib.ZstdCompress;
+```
+
+Build an instance with `new [zlib.ZstdCompress](zlib.md#ZstdCompress)(opts)`; it compresses data to a zstd
+frame synchronously through `_processChunk`. The [module](module.md)-level `zstdCompress`,
+`zstdCompressTo` and `createZstdCompress` are the equivalent fibjs stream APIs.
+
+--------------------------
+### ZstdDecompress
+**The [ZstdDecompress](../../object/ifs/ZstdDecompress.md) codec class, see [ZstdDecompress](../../object/ifs/ZstdDecompress.md)**
+
+```JavaScript
+ZstdDecompress zlib.ZstdDecompress;
+```
+
+Build an instance with `new [zlib.ZstdDecompress](zlib.md#ZstdDecompress)(opts)`; it decompresses zstd frames
+synchronously through `_processChunk` and keeps decoding concatenated frames.
+
+--------------------------
+### BrotliCompress
+**The [BrotliCompress](../../object/ifs/BrotliCompress.md) codec class, see [BrotliCompress](../../object/ifs/BrotliCompress.md)**
+
+```JavaScript
+BrotliCompress zlib.BrotliCompress;
+```
+
+Build an instance with `new [zlib.BrotliCompress](zlib.md#BrotliCompress)(opts)`; it compresses data to the
+Brotli container synchronously through `_processChunk`. The [module](module.md)-level
+`brotliCompress`, `brotliCompressSync` and `createBrotliCompress` are the equivalent
+fibjs stream APIs.
+
+--------------------------
+### BrotliDecompress
+**The [BrotliDecompress](../../object/ifs/BrotliDecompress.md) codec class, see [BrotliDecompress](../../object/ifs/BrotliDecompress.md)**
+
+```JavaScript
+BrotliDecompress zlib.BrotliDecompress;
+```
+
+Build an instance with `new [zlib.BrotliDecompress](zlib.md#BrotliDecompress)(opts)`; it decompresses Brotli data
+synchronously through `_processChunk`.
+
 ## Static Methods
         
 ### createDeflate
 **Creates a zlib-format compressor that writes into `to`**
 
 ```JavaScript
-static Stream zlib.createDeflate(Stream to);
+static Stream zlib.createDeflate(Stream to = NULL);
 ```
 
 Parameters:
-* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the compressed data
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the compressed data; omit it to write into
 
 Returns:
 * [Stream](../../object/ifs/Stream.md), the write-only compressor stream
@@ -281,19 +335,18 @@ The returned stream is write-only: `write` adds data with Z_NO_FLUSH, `flush` em
 the pending output with Z_SYNC_FLUSH and `close` finishes the stream with Z_FINISH.
 `read`/`readBuffer` and the `fd` property throw the invalid-call error [20009], and
 the compression level is the default, so use `createZip(to, level)` or the `Deflate`
-codec class to select one. There is no Node.js counterpart: `zlib.createDeflate()`
-returns a Transform stream and takes no destination.
+codec class to select one.
 
 --------------------------
 ### createDeflateRaw
 **Creates a raw-deflate compressor that writes into `to`**
 
 ```JavaScript
-static Stream zlib.createDeflateRaw(Stream to);
+static Stream zlib.createDeflateRaw(Stream to = NULL);
 ```
 
 Parameters:
-* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the raw compressed data
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the raw compressed data; omit it to write
 
 Returns:
 * [Stream](../../object/ifs/Stream.md), the write-only compressor stream
@@ -308,12 +361,12 @@ default compression level.
 **Creates a gzip decompressor that writes into `to`**
 
 ```JavaScript
-static Stream zlib.createGunzip(Stream to,
+static Stream zlib.createGunzip(Stream to = NULL,
     Integer maxSize = -1);
 ```
 
 Parameters:
-* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the decompressed data
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the decompressed data; omit it to write into
 * maxSize: Integer, the decompression size limit, default -1, no limit
 
 Returns:
@@ -322,19 +375,19 @@ Returns:
 The returned stream is write-only: feed the gzip data with `write` and call `close`
 when the input ends. `maxSize` limits the total number of decompressed bytes; the
 default -1 means no limit and exceeding it throws a RangeError [20013]. Corrupt or
-non-gzip input fails with `Z_DATA_ERROR`, and input that ends early is decoded up to
-its last complete output without an error.
+non-gzip input fails with `Z_DATA_ERROR`, and input that ends before the gzip
+trailer fails with `Z_BUF_ERROR` instead of returning the partial output.
 
 --------------------------
 ### createGzip
 **Creates a gzip compressor that writes into `to`**
 
 ```JavaScript
-static Stream zlib.createGzip(Stream to);
+static Stream zlib.createGzip(Stream to = NULL);
 ```
 
 Parameters:
-* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the compressed data
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the compressed data; omit it to write into
 
 Returns:
 * [Stream](../../object/ifs/Stream.md), the write-only compressor stream
@@ -350,12 +403,12 @@ level parameter.
 **Creates a zlib-format decompressor that writes into `to`**
 
 ```JavaScript
-static Stream zlib.createInflate(Stream to,
+static Stream zlib.createInflate(Stream to = NULL,
     Integer maxSize = -1);
 ```
 
 Parameters:
-* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the decompressed data
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the decompressed data; omit it to write into
 * maxSize: Integer, the decompression size limit, default -1, no limit
 
 Returns:
@@ -371,12 +424,12 @@ no limit; over the limit a RangeError [20013] is thrown). Feed the whole input, 
 **Creates a raw-deflate decompressor that writes into `to`**
 
 ```JavaScript
-static Stream zlib.createInflateRaw(Stream to,
+static Stream zlib.createInflateRaw(Stream to = NULL,
     Integer maxSize = -1);
 ```
 
 Parameters:
-* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the decompressed data
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the decompressed data; omit it to write into
 * maxSize: Integer, the decompression size limit, default -1, no limit
 
 Returns:
@@ -405,11 +458,12 @@ Returns:
 
 `data` may be a [Buffer](../../object/ifs/Buffer.md) or a string; a string is encoded as utf8. The level is either
 an integer or an options [object](../../object/ifs/object.md) read as `{ level }`; the default is
-DEFAULT_COMPRESSION (-1) and values outside the -1..9 range are clamped. The result
+DEFAULT_COMPRESSION (-1), and a value outside the -1..9 range throws a RangeError
+with code `ERR_OUT_OF_RANGE`. The result
 starts with the 0x78 byte of the zlib header and ends with an Adler-32 checksum, and
 `inflate` or `unzip` decode it. Other options are ignored, and secrets are not
-hidden: deflate is a compression algorithm, not an encryption one. Node.js accepts
-TypedArrays and DataViews here, while fibjs accepts [Buffer](../../object/ifs/Buffer.md) and string. Like every
+hidden: deflate is a compression algorithm, not an encryption one. [Buffer](../../object/ifs/Buffer.md) and string
+(utf8) are accepted. Like every
 async member it has blocking, callback, Sync/Async and `zlib.promises` forms.
 
 Example — a fixed input produces a deterministic zlib stream:
@@ -449,7 +503,8 @@ Parameters:
 `data` may be a [Buffer](../../object/ifs/Buffer.md), a source [Stream](../../object/ifs/Stream.md) (copied to its end) or a string (encoded as
 utf8). `stm` receives the compressed bytes at its current position and is left at the
 end, so rewind it before reading. The level must be an integer (an options [object](../../object/ifs/object.md) is
-a TypeError) and is clamped to -1..9. The call finishes the stream with Z_FINISH, so
+a TypeError) and must be in the -1..9 range; a value outside it throws a
+RangeError with code `ERR_OUT_OF_RANGE`. The call finishes the stream with Z_FINISH, so
 no separate `close` is needed, and it returns no value.
 
 Example — compress into a memory stream and decode it:
@@ -483,12 +538,11 @@ Returns:
 
 `data` may be a [Buffer](../../object/ifs/Buffer.md) or a string (decoded as utf8). The size limit is either an
 integer or an options [object](../../object/ifs/object.md) read as `{ maxOutputLength }`; the default is -1 (no
-limit) and exceeding it throws a RangeError [20013]. Only zlib-format input is
-accepted: gzip or raw deflate data fails with `Z_DATA_ERROR` (use `gunzip` or
-`inflateRaw`). Corrupt data fails with `Z_DATA_ERROR`; truncated input is decoded up
-to its last complete output without an error, and a result of zero bytes is null
-instead of an empty [Buffer](../../object/ifs/Buffer.md). Node.js raises Z_BUF_ERROR for truncated input and
-returns an empty [Buffer](../../object/ifs/Buffer.md) for an empty result.
+limit) and exceeding it throws a RangeError [20013] with code
+`ERR_BUFFER_TOO_LARGE`. Only zlib-format input is accepted: gzip or raw deflate data
+fails with `Z_DATA_ERROR` (use `gunzip` or `inflateRaw`). Corrupt data fails with
+`Z_DATA_ERROR`, truncated input fails with `Z_BUF_ERROR`, and a result of zero bytes
+is an empty [Buffer](../../object/ifs/Buffer.md).
 
 Example — enforce an output limit:
 
@@ -564,11 +618,12 @@ Returns:
 
 `data` may be a [Buffer](../../object/ifs/Buffer.md) or a string (encoded as utf8). `options` must be an [object](../../object/ifs/object.md) and
 only `{ level }` is read, so `zlib.gzip(data, 9)` is a TypeError; the default is
-DEFAULT_COMPRESSION and the value is clamped to -1..9. The result is a gzip container
+DEFAULT_COMPRESSION, and a value outside the -1..9 range throws a RangeError
+with code `ERR_OUT_OF_RANGE`. The result is a gzip container
 that starts with 1f 8b, ends with a CRC-32 trailer and carries a zero mtime, so the
 same input and level produce the same bytes in this build. Decode it with `gunzip` or
-`unzip`; `inflate` rejects it. Node.js takes the options [object](../../object/ifs/object.md) in the same position
-and additionally supports a `dictionary`, which fibjs ignores.
+`unzip`; `inflate` rejects it. The second argument is the options [object](../../object/ifs/object.md); a `dictionary`
+key is ignored.
 
 Example — level differences and round trip:
 
@@ -628,9 +683,8 @@ only makes sense for already-binary text). The size limit is an integer or an op
 [object](../../object/ifs/object.md) read as `{ maxOutputLength }`; the default is -1 (no limit) and exceeding it
 throws a RangeError [20013]. Only gzip input is accepted, but concatenated gzip
 members are decoded as a single output; bytes after the last member that are not
-another valid member fail with `Z_DATA_ERROR`. Truncated input is decoded up to its
-last complete output without an error, and a zero-byte result is null. Node.js raises
-Z_BUF_ERROR for truncated input and returns an empty [Buffer](../../object/ifs/Buffer.md) for an empty result.
+another valid member fail with `Z_DATA_ERROR`. Truncated input fails with
+`Z_BUF_ERROR`, and a zero-byte result is an empty [Buffer](../../object/ifs/Buffer.md) rather than null.
 
 Example — concatenated members form one output:
 
@@ -703,7 +757,8 @@ Returns:
 
 `data` may be a [Buffer](../../object/ifs/Buffer.md) or a string (encoded as utf8). The level handling is the same
 as `deflate`: an integer or an options [object](../../object/ifs/object.md) read as `{ level }`, default
-DEFAULT_COMPRESSION, clamped to -1..9. Raw deflate carries no header and no
+DEFAULT_COMPRESSION, and a value outside the -1..9 range throws a RangeError
+with code `ERR_OUT_OF_RANGE`. Raw deflate carries no header and no
 checksum, which makes the output smaller than the zlib form and is what protocols
 such as [WebSocket](../../object/ifs/WebSocket.md) permessage-deflate embed; only `inflateRaw` decodes it. The result
 has no identifiable magic bytes, so it cannot be recognized by `unzip`.
@@ -736,7 +791,8 @@ Parameters:
 `data` may be a [Buffer](../../object/ifs/Buffer.md), a source [Stream](../../object/ifs/Stream.md) (copied to its end) or a string (utf8). `stm`
 receives the raw deflate bytes at its current position and is left at the end, so
 rewind it before reading. The level must be an integer (an options [object](../../object/ifs/object.md) is a
-TypeError) and is clamped to -1..9; the stream is finished before the call returns.
+TypeError) and must be in the -1..9 range; a value outside it throws a
+RangeError with code `ERR_OUT_OF_RANGE`; the stream is finished before the call returns.
 
 Example — compress a source stream into a memory stream:
 
@@ -775,10 +831,8 @@ Returns:
 an options [object](../../object/ifs/object.md) read as `{ maxOutputLength }`; the default is -1 (no limit) and
 exceeding it throws a RangeError [20013]. Only raw deflate input is accepted:
 zlib-format data fails with `Z_DATA_ERROR` here (use `inflate`), gzip data with
-`gunzip`. Truncated input is decoded up to its last complete output without an error
-and corrupt data fails with `Z_DATA_ERROR`; a zero-byte result is null instead of the
-empty [Buffer](../../object/ifs/Buffer.md) Node.js returns, and Node.js also raises Z_BUF_ERROR when the stream is
-truncated.
+`gunzip`. Truncated input fails with `Z_BUF_ERROR`
+and corrupt data fails with `Z_DATA_ERROR`; a zero-byte result is an empty [Buffer](../../object/ifs/Buffer.md).
 
 Example — decode raw data and reject the wrapped formats:
 
@@ -840,12 +894,12 @@ console.log(stm.readAll().toString()); // hello, world
 **Creates a zlib-format compressor that writes into `to`**
 
 ```JavaScript
-static Stream zlib.createZip(Stream to,
+static Stream zlib.createZip(Stream to = NULL,
     Integer level = DEFAULT_COMPRESSION);
 ```
 
 Parameters:
-* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the compressed data
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the compressed data; omit it to write into
 * level: Integer, the compression level, default DEFAULT_COMPRESSION
 
 Returns:
@@ -854,7 +908,8 @@ Returns:
 Kept for compatibility: in this build `createZip` produces the same zlib-format bytes
 as `createDeflate`, so the consumers of either stream are interchangeable. Unlike
 `createDeflate` it accepts a compression level, which is clamped to the -1..9 range
-like the one-shot functions. The returned stream is write-only with the usual
+because a constructor parameter cannot report a failure; the codec classes
+(`Deflate`, `Gzip`, ...) throw instead when their `options.level` is out of range. The returned stream is write-only with the usual
 write/flush/close contract; it is unrelated to the `zip` archive [module](module.md).
 
 --------------------------
@@ -862,12 +917,12 @@ write/flush/close contract; it is unrelated to the `zip` archive [module](module
 **Creates a decompressor that detects the input format and writes into `to`**
 
 ```JavaScript
-static Stream zlib.createUnzip(Stream to,
+static Stream zlib.createUnzip(Stream to = NULL,
     Integer maxSize = -1);
 ```
 
 Parameters:
-* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the decompressed data
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the decompressed data; omit it to write into
 * maxSize: Integer, the decompression size limit, default -1, no limit
 
 Returns:
@@ -900,7 +955,8 @@ Returns:
 Compatibility alias of `deflate`: in this build both produce the same zlib-format
 stream, so the result decodes with `inflate` or `unzip` (raw deflate is not what this
 member writes). The level handling is the same as `deflate` (an integer or an options
-[object](../../object/ifs/object.md) read as `{ level }`, default DEFAULT_COMPRESSION, clamped). Older fibjs code
+[object](../../object/ifs/object.md) read as `{ level }`, default DEFAULT_COMPRESSION; a value outside -1..9 throws
+a RangeError with code `ERR_OUT_OF_RANGE`). Older fibjs code
 uses this name; the archive format handled by the `zip` [module](module.md) is unrelated.
 
 Example — [zip](zip.md) output is a deflate stream:
@@ -931,7 +987,8 @@ Parameters:
 Alias of `deflateTo`: `data` may be a [Buffer](../../object/ifs/Buffer.md), a source [Stream](../../object/ifs/Stream.md) (copied to its end) or
 a string (utf8), and `stm` receives the zlib-format bytes at its current position and
 is left at the end, so rewind it before reading. The level must be an integer and is
-clamped to -1..9; the stream is finished before the call returns. The result is
+in the -1..9 range; a value outside it throws a RangeError with code
+`ERR_OUT_OF_RANGE`, and the stream is finished before the call returns. The result is
 identical to the one `deflateTo` produces.
 
 --------------------------
@@ -952,11 +1009,11 @@ Returns:
 
 `unzip` detects the container from the data itself: gzip (first bytes 1f 8b, needs a
 complete 10-byte header) or zlib format (first byte 0x78); raw deflate and unknown
-formats fail with `Z_DATA_ERROR`, matching Node.js `unzip`. The result is identical
+formats fail with `Z_DATA_ERROR`. The result is identical
 to `gunzip` for gzip data and to `inflate` for zlib data. The size limit is an
 integer or an options [object](../../object/ifs/object.md) read as `{ maxOutputLength }`; the default is -1 (no
-limit) and exceeding it throws a RangeError [20013]. A zero-byte result is null, and
-truncated input is decoded up to its last complete output without an error.
+limit) and exceeding it throws a RangeError [20013] with code `ERR_BUFFER_TOO_LARGE`.
+A zero-byte result is an empty [Buffer](../../object/ifs/Buffer.md), and truncated input fails with `Z_BUF_ERROR`.
 
 Example — one decompressor for both containers:
 
@@ -994,6 +1051,402 @@ end) or a string (utf8), and `stm` receives the decompressed bytes at its curren
 position and is left at the end, so rewind it before reading. `maxSize` is an
 integer, default -1, and exceeding it throws a RangeError [20013]; gzip and
 zlib-format input are both accepted, raw deflate fails with `Z_DATA_ERROR`.
+
+--------------------------
+### crc32
+**Computes the CRC-32 (IEEE 802.3) checksum of the data**
+
+```JavaScript
+static Long zlib.crc32(Buffer | String data,
+    Number value = 0);
+```
+
+Parameters:
+* data: [Buffer](../../object/ifs/Buffer.md) | String, the data to checksum
+* value: Number, the running checksum to continue, default 0
+
+Returns:
+* Long, the unsigned 32-bit CRC-32 checksum
+
+The result is the checksum as an unsigned 32-bit integer, the same value the gzip
+and [zip](zip.md) containers carry in their trailers. `data` may be a [Buffer](../../object/ifs/Buffer.md) or a string; a
+string is encoded as utf8 first, so `crc32('abc')` and
+`crc32([Buffer.from](../../object/ifs/Buffer.md#from)('abc'))` agree.
+
+`value` seeds the running checksum and defaults to 0, which is the initial value
+CRC-32 starts from: `crc32(b, crc32(a))` equals `crc32([Buffer.concat](../../object/ifs/Buffer.md#concat)([a, b]))`, so
+a checksum can be accumulated over chunks without keeping them all in memory. The
+value is the raw register, not its complement, so it can be fed straight back.
+
+Example — checksum a string, then accumulate it over two chunks:
+
+```JavaScript
+const zlib = require('zlib');
+
+// The reference vector for CRC-32.
+console.log(zlib.crc32('123456789').toString(16)); // cbf43926
+
+const a = Buffer.from('hello ');
+const b = Buffer.from('world');
+const whole = zlib.crc32(Buffer.concat([a, b]));
+const parts = zlib.crc32(b, zlib.crc32(a));
+console.log(whole === parts, whole.toString(16)); // true 1c291ca3
+```
+
+`value` is a whole number in the unsigned 32-bit range. A fractional, out of
+range or non-numeric seed is rejected rather than truncated, because a
+truncated seed silently continues a checksum the caller did not ask for.
+
+`data` accepts anything the [Buffer](../../object/ifs/Buffer.md) parameters of the [module](module.md) accept, which is
+wider than Node.js: a bare ArrayBuffer or a plain array of bytes is converted
+where Node.js requires a [Buffer](../../object/ifs/Buffer.md), TypedArray or DataView. This follows the
+[module](module.md)-wide conversion rule rather than making one member disagree with the
+rest.
+
+--------------------------
+### createZstdCompress
+**Creates a zstd compressor that writes into `to`**
+
+```JavaScript
+static Stream zlib.createZstdCompress(Stream to = NULL,
+    Object options = {});
+```
+
+Parameters:
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the compressed data; omit it to write
+* options: Object, compression options
+
+Returns:
+* [Stream](../../object/ifs/Stream.md), the write-only compressor stream
+
+The returned stream is write-only, in the same shape as `createGzip`: `write` adds
+data with Z_NO_FLUSH, `flush` emits the pending output with Z_SYNC_FLUSH and `close`
+finishes the frame with Z_FINISH. `read`/`readBuffer` and the `fd` property throw the
+invalid-call error [20009]. The flush flags are the zlib ones and are mapped to zstd
+end directives internally, so code written for the deflate streams keeps working.
+
+`opts` may be omitted or empty and carries `level` (default 3, `ZSTD_CLEVEL_DEFAULT`),
+`windowBits` (ZSTD_c_windowLog), `strategy` (ZSTD_c_strategy), `nbWorkers`
+(ZSTD_c_nbWorkers, 0 keeps the single-threaded [path](path.md)) and `params` (an [object](../../object/ifs/object.md) of zstd
+parameter [constants](constants.md) to values).
+
+Example — compress into a memory stream and decode it with the one-shot helper:
+
+```JavaScript
+const zlib = require('zlib');
+const io = require('io');
+
+const packed = new io.MemoryStream();
+const zstd = zlib.createZstdCompress(packed, {
+    level: 9
+});
+zstd.write('hello ');
+zstd.write('world');
+zstd.close();
+
+packed.rewind();
+console.log(zlib.zstdDecompress(packed.readAll()).toString()); // hello world
+```
+
+--------------------------
+### createZstdDecompress
+**Creates a zstd decompressor that writes into `to`**
+
+```JavaScript
+static Stream zlib.createZstdDecompress(Stream to = NULL,
+    Integer maxSize = -1,
+    Object options = {});
+```
+
+Parameters:
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the decompressed data; omit it to
+* maxSize: Integer, the decompression size limit, default -1, no limit
+* options: Object, decompression options
+
+Returns:
+* [Stream](../../object/ifs/Stream.md), the write-only decompressor stream
+
+The stream form of `zstdDecompress`, in the same shape as `createGunzip`: `write`
+feeds compressed bytes, `flush` emits the decoded output produced so far and `close`
+ends the stream. `maxSize` bounds the total number of decompressed bytes, default -1
+(no limit), and exceeding it throws a RangeError [20013]. `opts` carries `windowBits`
+(ZSTD_d_windowLogMax, the largest window the decompressor reserves memory for) and
+`params` (an [object](../../object/ifs/object.md) of zstd parameter [constants](constants.md) to values).
+
+--------------------------
+### zstdCompress
+**Compresses data with the zstd algorithm in one call**
+
+```JavaScript
+static Buffer zlib.zstdCompress(Buffer | String data,
+    Object options = {}) async;
+```
+
+Parameters:
+* data: [Buffer](../../object/ifs/Buffer.md) | String, the data to compress
+* options: Object, compression options
+
+Returns:
+* [Buffer](../../object/ifs/Buffer.md), the compressed binary data
+
+`data` may be a [Buffer](../../object/ifs/Buffer.md) or a string (encoded as utf8). The result is a complete zstd
+frame, the format `zstdDecompress` and the zstd command line tool read. `opts` is the
+same options [object](../../object/ifs/object.md) `createZstdCompress` takes; `level` defaults to 3 and
+`pledgedSrcSize` defaults to the length of the input, so the frame header always
+carries the content size in this form.
+
+Example — round trip and a level comparison:
+
+```JavaScript
+const zlib = require('zlib');
+
+const text = 'abc'.repeat(1000);
+const fast = zlib.zstdCompress(text, {
+    level: 1
+});
+const small = zlib.zstdCompress(text, {
+    level: 19
+});
+
+console.log(small.length < fast.length); // true
+console.log(zlib.zstdDecompress(small).toString() === text); // true
+```
+
+--------------------------
+### zstdDecompress
+**Decompresses zstd data in one call**
+
+```JavaScript
+static Buffer zlib.zstdDecompress(Buffer | String data,
+    Object options = {}) async;
+```
+
+Parameters:
+* data: [Buffer](../../object/ifs/Buffer.md) | String, the compressed data
+* options: Object, decompression options
+
+Returns:
+* [Buffer](../../object/ifs/Buffer.md), the decompressed binary data
+
+`data` may be a [Buffer](../../object/ifs/Buffer.md) or a string (decoded as utf8). Concatenated frames are all
+decoded; corrupt input or a frame whose window exceeds `windowBits` throws an Error
+whose `code` is the zstd error name. `opts` carries `windowBits` and `params` as
+`createZstdDecompress` does. A zero-byte result is an empty [Buffer](../../object/ifs/Buffer.md), matching the
+other decompressors of this [module](module.md).
+
+--------------------------
+### zstdCompressTo
+**Compresses data with the zstd algorithm into a stream [object](../../object/ifs/object.md)**
+
+```JavaScript
+static zlib.zstdCompressTo(Buffer | Stream | String data,
+    Stream stm,
+    Object options = {}) async;
+```
+
+Parameters:
+* data: [Buffer](../../object/ifs/Buffer.md) | [Stream](../../object/ifs/Stream.md) | String, the data to compress
+* stm: [Stream](../../object/ifs/Stream.md), the stream that stores the compressed data
+* options: Object, compression options
+
+`data` may be a [Buffer](../../object/ifs/Buffer.md), a source [Stream](../../object/ifs/Stream.md) (copied to its end) or a string (utf8), and
+`stm` receives the compressed bytes at its current position and is left at the end,
+so rewind it before reading. The options are the ones `zstdCompress` takes.
+
+--------------------------
+### zstdDecompressTo
+**Decompresses zstd data into a stream [object](../../object/ifs/object.md)**
+
+```JavaScript
+static zlib.zstdDecompressTo(Buffer | Stream | String data,
+    Stream stm,
+    Integer maxSize = -1,
+    Object options = {}) async;
+```
+
+Parameters:
+* data: [Buffer](../../object/ifs/Buffer.md) | [Stream](../../object/ifs/Stream.md) | String, the data to decompress
+* stm: [Stream](../../object/ifs/Stream.md), the stream that stores the decompressed data
+* maxSize: Integer, the decompression size limit, default -1, no limit
+* options: Object, decompression options
+
+`data` may be a [Buffer](../../object/ifs/Buffer.md), a source [Stream](../../object/ifs/Stream.md) (copied to its end) or a string (utf8), and
+`stm` receives the decompressed bytes at its current position and is left at the end,
+so rewind it before reading. `maxSize` bounds the total output, default -1 (no
+limit), and exceeding it throws a RangeError [20013].
+
+--------------------------
+### createBrotliCompress
+**Creates a Brotli compressor that writes into `to`**
+
+```JavaScript
+static Stream zlib.createBrotliCompress(Stream to = NULL,
+    Object options = {});
+```
+
+Parameters:
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the compressed data; omit it to write
+* options: Object, compression options
+
+Returns:
+* [Stream](../../object/ifs/Stream.md), the write-only compressor stream
+
+The returned stream is write-only, in the same shape as `createGzip`: `write` adds
+data with Z_NO_FLUSH, `flush` emits the pending output with Z_SYNC_FLUSH and `close`
+finishes the stream with Z_FINISH. `read`/`readBuffer` and the `fd` property throw
+the invalid-call error [20009]. The flush flags are the zlib ones and are mapped to
+Brotli operations internally, so code written for the deflate streams keeps working.
+
+`opts` carries `params`, an [object](../../object/ifs/object.md) whose keys are Brotli parameter [constants](constants.md)
+(`BROTLI_PARAM_QUALITY`, `BROTLI_PARAM_LGWIN`, ...) and whose values are applied
+through `BrotliEncoderSetParameter`; `level` is accepted as an alias of
+`BROTLI_PARAM_QUALITY`. Other keys are ignored.
+
+Example — compress into a memory stream and decode it with a one-shot call:
+
+```JavaScript
+const zlib = require('zlib');
+const io = require('io');
+
+const packed = new io.MemoryStream();
+const br = zlib.createBrotliCompress(packed, {
+    params: {
+        [zlib.constants.BROTLI_PARAM_QUALITY]: 11
+    }
+});
+br.write('hello ');
+br.write('world');
+br.close();
+
+packed.rewind();
+console.log(zlib.brotliDecompress(packed.readAll()).toString()); // hello world
+```
+
+--------------------------
+### createBrotliDecompress
+**Creates a Brotli decompressor that writes into `to`**
+
+```JavaScript
+static Stream zlib.createBrotliDecompress(Stream to = NULL,
+    Integer maxSize = -1,
+    Object options = {});
+```
+
+Parameters:
+* to: [Stream](../../object/ifs/Stream.md), the destination stream that receives the decompressed data; omit it to
+* maxSize: Integer, the decompression size limit, default -1, no limit
+* options: Object, decompression options
+
+Returns:
+* [Stream](../../object/ifs/Stream.md), the write-only decompressor stream
+
+The stream form of `brotliDecompress`, in the same shape as `createGunzip`: `write`
+feeds compressed bytes, `flush` emits the decoded output produced so far and `close`
+ends the stream. `maxSize` bounds the total number of decompressed bytes, default -1
+(no limit), and exceeding it throws a RangeError [20013] with code
+`ERR_BUFFER_TOO_LARGE`. `opts` carries `params` as `createBrotliCompress` does.
+
+--------------------------
+### brotliCompress
+**Compresses data with the Brotli algorithm in one call**
+
+```JavaScript
+static Buffer zlib.brotliCompress(Buffer | String data,
+    Object options = {}) async;
+```
+
+Parameters:
+* data: [Buffer](../../object/ifs/Buffer.md) | String, the data to compress
+* options: Object, compression options
+
+Returns:
+* [Buffer](../../object/ifs/Buffer.md), the compressed binary data
+
+`data` may be a [Buffer](../../object/ifs/Buffer.md) or a string (encoded as utf8). The result is a complete Brotli
+stream, the format `brotliDecompress` and the brotli command line tool read. `opts`
+is the same options [object](../../object/ifs/object.md) `createBrotliCompress` takes; the quality defaults to
+`BROTLI_DEFAULT_QUALITY` (11) and `level` is accepted as its alias.
+
+Example — round trip and a quality comparison:
+
+```JavaScript
+const zlib = require('zlib');
+
+const text = 'abc'.repeat(1000);
+const fast = zlib.brotliCompress(text, {
+    level: 1
+});
+const small = zlib.brotliCompress(text, {
+    level: 11
+});
+
+console.log(small.length <= fast.length); // true
+console.log(zlib.brotliDecompress(small).toString() === text); // true
+```
+
+--------------------------
+### brotliDecompress
+**Decompresses Brotli data in one call**
+
+```JavaScript
+static Buffer zlib.brotliDecompress(Buffer | String data,
+    Object options = {}) async;
+```
+
+Parameters:
+* data: [Buffer](../../object/ifs/Buffer.md) | String, the compressed data
+* options: Object, decompression options
+
+Returns:
+* [Buffer](../../object/ifs/Buffer.md), the decompressed binary data
+
+`data` may be a [Buffer](../../object/ifs/Buffer.md) or a string (decoded as utf8). Corrupt input throws an Error
+whose `code` is the Brotli decoder error name (for example
+`BROTLI_DECODER_ERROR_FORMAT_RESERVED`). `opts` carries `params` as
+`createBrotliDecompress` does. A zero-byte result is an empty [Buffer](../../object/ifs/Buffer.md), matching the
+other decompressors of this [module](module.md).
+
+--------------------------
+### brotliCompressTo
+**Compresses data with the Brotli algorithm into a stream [object](../../object/ifs/object.md)**
+
+```JavaScript
+static zlib.brotliCompressTo(Buffer | Stream | String data,
+    Stream stm,
+    Object options = {}) async;
+```
+
+Parameters:
+* data: [Buffer](../../object/ifs/Buffer.md) | [Stream](../../object/ifs/Stream.md) | String, the data to compress
+* stm: [Stream](../../object/ifs/Stream.md), the stream that stores the compressed data
+* options: Object, compression options
+
+`data` may be a [Buffer](../../object/ifs/Buffer.md), a source [Stream](../../object/ifs/Stream.md) (copied to its end) or a string (utf8), and
+`stm` receives the compressed bytes at its current position and is left at the end,
+so rewind it before reading. The options are the ones `brotliCompress` takes.
+
+--------------------------
+### brotliDecompressTo
+**Decompresses Brotli data into a stream [object](../../object/ifs/object.md)**
+
+```JavaScript
+static zlib.brotliDecompressTo(Buffer | Stream | String data,
+    Stream stm,
+    Integer maxSize = -1,
+    Object options = {}) async;
+```
+
+Parameters:
+* data: [Buffer](../../object/ifs/Buffer.md) | [Stream](../../object/ifs/Stream.md) | String, the data to decompress
+* stm: [Stream](../../object/ifs/Stream.md), the stream that stores the decompressed data
+* maxSize: Integer, the decompression size limit, default -1, no limit
+* options: Object, decompression options
+
+`data` may be a [Buffer](../../object/ifs/Buffer.md), a source [Stream](../../object/ifs/Stream.md) (copied to its end) or a string (utf8), and
+`stm` receives the decompressed bytes at its current position and is left at the end,
+so rewind it before reading. `maxSize` bounds the total output, default -1 (no
+limit), and exceeding it throws a RangeError [20013] with code
+`ERR_BUFFER_TOO_LARGE`.
 
 ## Constants
         

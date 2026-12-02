@@ -21,10 +21,9 @@ Obtained from:
   [path](../../module/ifs/path.md) inside a [zip](../../module/ifs/zip.md) archive.
 
 `new WebView()` is not supported ("not a constructor"): the constructor belongs
-to the [gui](../../module/ifs/gui.md) [module](../../module/ifs/module.md). The [object](object.md) is returned immediately while the native window is
-created asynchronously on the GUI thread, so `isReady()` is false until the
-window exists and the members that need it wait for the window in the calling
-fiber.
+to the [gui](../../module/ifs/gui.md) [module](../../module/ifs/module.md). `gui.open` returns a window that already exists - the native
+window is created before the call returns - so every member can use it at once
+and no member has a "window not created yet" state.
 
 Concepts:
 
@@ -32,11 +31,15 @@ Concepts:
   DOM APIs, CSS, fetch/XHR, [WebSocket](WebSocket.md), IndexedDB and Web Crypto behave as in a
   standalone browser (each platform engine has its own version and feature
   set), and fibjs objects are not visible from the page.
-- **Navigation lifecycle**: navigation is asynchronous. `loadUrl`, `loadFile`,
-  `setHtml`, `reload`, `goBack` and `goForward` start it; the `loading` event
-  marks the start, the `load` event the end; `isReady` polls the state and
-  `waitFor` blocks the calling fiber until the document is ready. Each window
-  keeps a browsing history, so back/forward and `reload` behave like a browser.
+- **Navigation lifecycle**: the engine loads asynchronously, the API does not.
+  `loadUrl`, `loadFile`, `setHtml`, `reload`, `goBack` and `goForward` block the
+  calling fiber until the document finished loading and throw when it failed.
+  The `loading` event marks the start, `load` the end and `load-failed` a
+  failure, for code that prefers events; `waitForLoad` waits for the next load
+  and is how a page-initiated navigation (a link, a redirect) is awaited, while
+  the `loading` property reports whether a navigation is in progress. Each
+  window keeps a browsing history, so back/forward and `reload` behave like a
+  browser.
 - **JavaScript bridge**: `postMessage` sends a string into the page, where it
   arrives as a DOM `message` event; the page's own `window.postMessage` is
   rewired by fibjs and sends a string back, which arrives as the `message`
@@ -77,8 +80,6 @@ window.postMessage('pong: ' + ev.data);
 });
 </script></body></html>`);
 
-win.waitFor();
-
 win.on('message', function(ev) {
     console.log(ev.data); // pong: ping
     win.close();
@@ -115,8 +116,6 @@ win.on('message', function(ev) {
     console.log(ev.data); // sum=3
     win.close();
 });
-
-win.waitFor();
 ```
 
 Example 3 — follow the navigation lifecycle and change the window state:
@@ -139,9 +138,7 @@ win.on('load', function(ev) {
 });
 
 win.loadUrl('data:text/html;charset=utf-8,<title>Done</title><p>ok</p>');
-win.waitFor();
 
-console.log(win.isReady()); // true
 console.log(win.eval('document.querySelector("p").textContent')); // ok
 
 win.setTitle('fibjs');
@@ -174,7 +171,7 @@ digraph {
 
     object [tooltip="object", URL="object.md", label="{object|toString()\ltoJSON()\l}"];
     EventEmitter [tooltip="EventEmitter", URL="EventEmitter.md", label="{EventEmitter|new EventEmitter()\l|EventEmitter\l|addAbortListener()\lonce()\lon()\l|defaultMaxListeners\l|on()\laddListener()\laddEventListener()\lprependListener()\lonce()\lprependOnceListener()\loff()\lremoveListener()\lremoveEventListener()\lremoveAllListeners()\lsetMaxListeners()\lgetMaxListeners()\llisteners()\lrawListeners()\llistenerCount()\leventNames()\lemit()\l}"];
-    WebView [tooltip="WebView", fillcolor="lightgray", id="me", label="{WebView|loadUrl()\lloadFile()\lgetUrl()\lsetHtml()\lgetHtml()\lisReady()\lwaitFor()\lreload()\lgoBack()\lgoForward()\leval()\lsetTitle()\lgetTitle()\lisVisible()\lshow()\lhide()\lsetSize()\lgetSize()\lsetPosition()\lgetPosition()\lisActived()\lactive()\lgetMenu()\ltakeScreenshot()\lclose()\lpostMessage()\lref()\lunref()\l|event loading\levent load\levent move\levent resize\levent focus\levent blur\levent close\levent message\l}"];
+    WebView [tooltip="WebView", fillcolor="lightgray", id="me", label="{WebView|loading\lfocused\lstate\l|loadUrl()\lloadFile()\lgetUrl()\lsetHtml()\lgetHtml()\lwaitForLoad()\lreload()\lgoBack()\lgoForward()\leval()\lsetTitle()\lgetTitle()\lisVisible()\lshow()\lhide()\lsetSize()\lgetSize()\lsetPosition()\lgetPosition()\lisActived()\lactive()\lgetBounds()\lsetBounds()\lfocus()\lwaitForClose()\lgetMenu()\ltakeScreenshot()\lclose()\ldestroy()\lpostMessage()\lref()\lunref()\l|event loading\levent load\levent load-failed\levent move\levent resize\levent focus\levent blur\levent close\levent close-requested\levent show\levent hide\levent minimize\levent maximize\levent restore\levent enter-fullscreen\levent leave-fullscreen\levent message\l}"];
 
     object -> EventEmitter [dir=back];
     EventEmitter -> WebView [dir=back];
@@ -328,32 +325,95 @@ Defaults to 10. Assigning a value changes getMaxListeners() for every emitter th
 called setMaxListeners(); an emitter with an explicit limit keeps it. The limit is
 informational: fibjs never warns when the number of listeners exceeds it.
 
+## Properties
+        
+### loading
+**Boolean, Whether a navigation is currently in progress**
+
+```JavaScript
+readonly Boolean WebView.loading;
+```
+
+True from the moment a navigation is requested (or the page starts one)
+until the engine finished or failed it; the `loading` event marks the
+start and `load`/`load-failed` the end. The flag exists for code that
+decides whether to navigate again or whether a query would see the
+previous document; the blocking members do not need it.
+
+--------------------------
+### focused
+**Boolean, Whether the window currently has keyboard focus**
+
+```JavaScript
+readonly Boolean WebView.focused;
+```
+
+The readable counterpart of the `focus`/`blur` events. On Windows the
+foreground rules can keep a focused window false for a while, and virtual
+desktops or CI sessions can suppress activation entirely; use the events
+when the exact transition matters.
+
+--------------------------
+### state
+**String, Reads or changes the native window state**
+
+```JavaScript
+String WebView.state;
+```
+
+Accepted values are `normal`, `minimized`, `maximized` and `fullscreen`.
+Reading returns what the platform reports; writing maps the value to the
+native operation (restore, iconify/miniaturize, maximize, fullscreen).
+A platform or session that cannot expose one of the states reports
+`normal`; see `[gui.capabilities](../../module/ifs/gui.md#capabilities).window.state`.
+
+The state change is asynchronous on some window managers: the following
+`minimize` / `maximize` / `restore` / `enter-fullscreen` /
+`leave-fullscreen` event tells when the platform applied it.
+
 ## Methods
         
 ### loadUrl
 **Loads the page at the specified [url](../../module/ifs/url.md)**
 
 ```JavaScript
-WebView.loadUrl(String url) async;
+WebView.loadUrl(String url);
 ```
 
 Parameters:
 * url: String, the [url](../../module/ifs/url.md) to load
 
-Starts a navigation and returns when the browser engine has been asked to
-load the [url](../../module/ifs/url.md); the page is not ready yet. Wait for the `load` event or call
-`waitFor` before reading the document. Any scheme understood by the
-platform engine works (`[http](../../module/ifs/http.md):`, `https:`, `data:`, `about:blank`), and the
-internal `[fs](../../module/ifs/fs.md):` scheme opens local files and paths inside [zip](../../module/ifs/zip.md) archives. The
-navigation replaces the current document and adds a history entry, so the
-previous page stays reachable with `goBack`.
+Starts a navigation and blocks the calling fiber until the document it
+loaded finished loading; a navigation that fails throws. Any scheme
+understood by the platform engine works (`[http](../../module/ifs/http.md):`, `https:`, `data:`,
+`about:blank`), and the internal `[fs](../../module/ifs/fs.md):` scheme opens local files and paths
+inside [zip](../../module/ifs/zip.md) archives. The navigation replaces the current document and adds
+a history entry, so the previous page stays reachable with `goBack`. When
+the page finished, `getUrl`/`eval`/`getHtml` are safe to call; the `load`
+event fires as well, for code that prefers event handlers.
+
+Example — load a page and read a value from it:
+
+```JavaScript
+// requires: long-running
+const gui = require('gui');
+
+const win = gui.open({
+    width: 320,
+    height: 200
+});
+win.loadUrl('data:text/html;charset=utf-8,<p id="p">done</p>');
+
+console.log(win.eval('document.getElementById("p").textContent')); // done
+win.close();
+```
 
 --------------------------
 ### loadFile
 **Loads the page of the specified file**
 
 ```JavaScript
-WebView.loadFile(String file) async;
+WebView.loadFile(String file);
 ```
 
 Parameters:
@@ -362,8 +422,8 @@ Parameters:
 Converts the [path](../../module/ifs/path.md) to an `[fs](../../module/ifs/fs.md):` URL with [url.pathToFileURL](../../module/ifs/url.md#pathToFileURL) and navigates to
 it, so a plain file or a [path](../../module/ifs/path.md) inside a [zip](../../module/ifs/zip.md) archive (`app.zip$/page.html`)
 can be loaded without building a URL by hand. Relative resources of the
-page resolve against the file. The call is asynchronous like `loadUrl`:
-wait for the `load` event or call `waitFor` before reading the document.
+page resolve against the file. Like `loadUrl` the call blocks until the
+document finished loading and throws when it failed.
 
 Example — load a local file and read a value from it:
 
@@ -382,7 +442,6 @@ const win = gui.open({
     height: 200
 });
 win.loadFile(file);
-win.waitFor();
 
 console.log(win.eval('document.querySelector("h1").textContent')); // local
 win.close();
@@ -393,7 +452,7 @@ win.close();
 **Queries the [url](../../module/ifs/url.md) of the current page**
 
 ```JavaScript
-String WebView.getUrl() async;
+String WebView.getUrl();
 ```
 
 Returns:
@@ -410,7 +469,7 @@ the `load` event to identify the page that actually loaded.
 **Sets the page html of the webview**
 
 ```JavaScript
-WebView.setHtml(String html) async;
+WebView.setHtml(String html);
 ```
 
 Parameters:
@@ -421,14 +480,15 @@ the string as a document and wraps plain text, so `setHtml("hello")`
 produces `<html><head></head><body>hello</body></html>`. The base URL is
 empty, so relative URLs do not resolve to a useful location; include a
 `<base>` element or absolute URLs when the page needs subresources. The
-load is submitted asynchronously: wait for `load` or call `waitFor`.
+call blocks until the submitted document finished loading, exactly like
+`loadUrl`.
 
 --------------------------
 ### getHtml
 **Gets the page html of the webview**
 
 ```JavaScript
-String WebView.getHtml() async;
+String WebView.getHtml();
 ```
 
 Returns:
@@ -436,89 +496,118 @@ Returns:
 
 Runs `document.documentElement.outerHTML.toString()` in the page and
 returns the serialized live DOM, including the mutations made by page
-scripts. It is the counterpart of `setHtml`; wait for the `load` event or
-call `waitFor` first, otherwise the query can run against the previous
-document or an incomplete page.
+scripts. It is the counterpart of `setHtml` and blocks the calling fiber
+until the engine answered, so the value always belongs to the document
+loaded now; while a navigation is in progress it can still return the
+previous document, so check the `loading` property first when that
+matters.
 
---------------------------
-### isReady
-**Queries whether the current page has finished loading**
+Example — read the DOM of the current document:
 
 ```JavaScript
-Boolean WebView.isReady() async;
+// requires: long-running
+const gui = require('gui');
+
+const win = gui.open({
+    width: 320,
+    height: 200
+});
+win.setHtml('<html><body><h1>hello</h1></body></html>');
+
+console.log(win.getHtml()); // <html><head></head><body><h1>hello</h1></body></html>
+win.close();
 ```
 
-Returns:
-* Boolean, returns whether the current page has finished loading
-
-Returns false while a navigation is in progress and also before the native
-window has been created; true once the current document has finished
-loading. It is the non-blocking companion of `waitFor`. After the window
-was closed the call throws "WebView: webview is closed" like the other
-members that need the window.
-
 --------------------------
-### waitFor
-**Waits for the current page to finish loading**
+### waitForLoad
+**Waits for the next page to finish loading**
 
 ```JavaScript
-WebView.waitFor(String url = "") async;
+WebView.waitForLoad(String url = "");
 ```
 
 Parameters:
-* url: String, the [url](../../module/ifs/url.md) to wait for; empty means waiting for the current page
+* url: String, the [url](../../module/ifs/url.md) to wait for; empty means the next load of any document
 
-Blocks the calling fiber until the document named by [url](../../module/ifs/url.md) finished loading.
-An empty [url](../../module/ifs/url.md) waits for the next load of any document; a [url](../../module/ifs/url.md) waits for that
-URL in its engine-normalized form (a host root gains a trailing slash). If
-the page is already ready and its URL matches, the call returns at once.
-There is no timeout: a URL that never loads waits forever, so wrap the
-call in a [coroutine](../../module/ifs/coroutine.md) timeout when the page may fail.
+Blocks the calling fiber until a document finished loading. An empty [url](../../module/ifs/url.md)
+waits for the next load of any document; a [url](../../module/ifs/url.md) waits for that URL in its
+engine-normalized form (a host root gains a trailing slash), skipping the
+loads of other documents. The call is how a page-initiated navigation - a
+link click, a redirect, a script that sets location - is awaited; the
+navigation members already wait themselves. A load that fails throws, and
+there is no timeout: a page that never finishes waits forever, so wrap the
+call in a [coroutine](../../module/ifs/coroutine.md) timeout when the target can hang.
+
+Example — wait for a navigation started by the page:
+
+```JavaScript
+// requires: long-running
+const gui = require('gui');
+
+const win = gui.open({
+    width: 320,
+    height: 200
+});
+win.setHtml('<html><body><a id="a" href="data:text/html,<p>next</p>">next</a>' +
+    '<script>document.getElementById("a").click();</script></body></html>');
+
+win.waitForLoad(); // the click above already started the second load
+console.log(win.eval('document.body.textContent.trim()')); // next
+win.close();
+```
 
 --------------------------
 ### reload
 **Refreshes the current page**
 
 ```JavaScript
-WebView.reload() async;
+WebView.reload();
 ```
 
 Reloads the current URL from its source and keeps its history entry, as
-the browser reload button does. The `loading` and `load` events fire again
-and new `waitFor` calls are resolved by the new load.
+the browser reload button does. The call blocks until the reloaded
+document finished loading, like `loadUrl`; the `loading` and `load` events
+fire again for it.
 
 --------------------------
 ### goBack
 **Goes back to the previous page**
 
 ```JavaScript
-WebView.goBack() async;
+Boolean WebView.goBack();
 ```
 
-Moves to the previous entry of this window's browsing history and starts
-the navigation; it does nothing when there is no previous entry. The
-`loading`/`load` events fire for the restored document and `getUrl`
-reports its URL; wait for `load` or call `waitFor` before reading it.
+Returns:
+* Boolean, true when the navigation happened, false when there is no previous entry
+
+Moves to the previous entry of this window's browsing history and blocks
+until the restored document finished loading. Returns false without
+navigating when there is no previous entry, so the call is safe at the
+start of a history; the `loading`/`load` events fire for the restored
+document and `getUrl` reports its URL.
 
 --------------------------
 ### goForward
 **Goes forward to the next page**
 
 ```JavaScript
-WebView.goForward() async;
+Boolean WebView.goForward();
 ```
 
-Moves to the next entry of this window's browsing history and starts the
-navigation; it does nothing when the window is already at the latest
-entry. Like `goBack`, the restored document emits the navigation events
-and can be awaited with `load` or `waitFor`.
+Returns:
+* Boolean, true when the navigation happened, false when there is no next entry
+
+Moves to the next entry of this window's browsing history and blocks until
+the restored document finished loading. Returns false without navigating
+when the window is already at the latest entry. Like `goBack`, the restored
+document emits the navigation events and `getUrl` reports its URL.
 
 --------------------------
 ### eval
 **Runs a piece of JavaScript code in the current window**
 
 ```JavaScript
-Variant WebView.eval(String code) async;
+Variant WebView.eval(String code);
 ```
 
 Parameters:
@@ -532,8 +621,10 @@ as a fibjs value. Booleans, numbers, strings, null, arrays and plain
 objects survive the round trip; values that cannot be serialized (a DOM
 node, function, RegExp, Promise, ...) become an empty [object](object.md) or undefined
 depending on the engine instead of raising, so return plain data. A
-syntax error or an exception in the code is thrown to the caller. The
-code shares no objects with fibjs: exchange data through `postMessage` or
+syntax error or an exception in the code is thrown to the caller. The call
+blocks the calling fiber until the engine answered and returns the value
+directly. The code shares no objects with fibjs: exchange data through
+`postMessage` or
 `window.app`, and await Promises there rather than inside `eval`.
 
 Example — evaluate expressions and read a DOM value:
@@ -548,7 +639,6 @@ const win = gui.open({
 });
 
 win.setHtml('<html><body><p id="p">42</p></body></html>');
-win.waitFor();
 
 console.log(win.eval('1 + 1')); // 2
 console.log(win.eval('document.getElementById("p").textContent')); // 42
@@ -562,7 +652,7 @@ win.close();
 **Sets the title of the window**
 
 ```JavaScript
-WebView.setTitle(String title) async;
+WebView.setTitle(String title);
 ```
 
 Parameters:
@@ -578,7 +668,7 @@ be overwritten by a new `setTitle` call. `getTitle` reads the value back.
 **Queries the title of the window**
 
 ```JavaScript
-String WebView.getTitle() async;
+String WebView.getTitle();
 ```
 
 Returns:
@@ -594,7 +684,7 @@ trip unchanged. See `setTitle` for the ownership of the value.
 **Queries whether the window is visible**
 
 ```JavaScript
-Boolean WebView.isVisible() async;
+Boolean WebView.isVisible();
 ```
 
 Returns:
@@ -610,7 +700,7 @@ running and content keeps loading while the window is hidden.
 **Shows the window**
 
 ```JavaScript
-WebView.show() async;
+WebView.show();
 ```
 
 Makes the window visible and brings it to the front; it is a no-op when
@@ -622,7 +712,7 @@ be shown later, and its page has been loading in the background all along.
 **Hides the window**
 
 ```JavaScript
-WebView.hide() async;
+WebView.hide();
 ```
 
 Hides the native window without closing it: the page keeps running and its
@@ -636,7 +726,7 @@ usable.
 
 ```JavaScript
 WebView.setSize(Integer width,
-    Integer height) async;
+    Integer height);
 ```
 
 Parameters:
@@ -654,11 +744,11 @@ page reflows, and a `resize` event is emitted.
 **Queries the size of the window**
 
 ```JavaScript
-NArray WebView.getSize() async;
+Number WebView.getSize();
 ```
 
 Returns:
-* NArray, returns the size of the window as an array whose first element is the width
+* Number, returns the size of the window as an array whose first element is the width
 
 Returns the current window size as [width, height] in logical window
 pixels. The page uses CSS pixels scaled by `window.devicePixelRatio`, so a
@@ -672,7 +762,7 @@ while it applies its constraints.
 
 ```JavaScript
 WebView.setPosition(Integer left,
-    Integer top) async;
+    Integer top);
 ```
 
 Parameters:
@@ -689,11 +779,11 @@ position, and a `move` event is emitted for the resulting placement.
 **Queries the position of the window**
 
 ```JavaScript
-NArray WebView.getPosition() async;
+Number WebView.getPosition();
 ```
 
 Returns:
-* NArray, returns the position of the window as an array whose first element is the x
+* Number, returns the position of the window as an array whose first element is the x
 
 Returns [left, top] in screen coordinates as currently reported by the
 platform. The value can differ from the last `setPosition` request when
@@ -704,7 +794,7 @@ the window manager repositions, snaps or decorates the window.
 **Queries whether the window is the active window**
 
 ```JavaScript
-Boolean WebView.isActived() async;
+Boolean WebView.isActived();
 ```
 
 Returns:
@@ -721,13 +811,76 @@ can suppress activation entirely.
 **Activates the window**
 
 ```JavaScript
-WebView.active() async;
+WebView.active();
 ```
 
 Asks the window manager to focus and raise the window, the programmatic
 equivalent of clicking it: this window receives `focus` and the previously
 active window receives `blur`. A window manager can refuse the request,
 for example when the application is not allowed to steal focus.
+
+--------------------------
+### getBounds
+**Returns the window position and size**
+
+```JavaScript
+(Number x, Number y, Number width, Number height) WebView.getBounds();
+```
+
+Returns:
+* (Number x, Number y, Number width, Number height), returns { x, y, width, height }
+
+The record carries the same values as getPosition() and getSize() in one
+call. Coordinates and sizes are logical pixels as reported by the
+platform; a scaled display can return fractional values.
+
+--------------------------
+### setBounds
+**Moves and resizes the window in one call**
+
+```JavaScript
+WebView.setBounds((Number x, Number y, Number width, Number height) bounds);
+```
+
+Parameters:
+* bounds: (Number x, Number y, Number width, Number height), the requested position and size
+
+The atomic form of setPosition() plus setSize(): platforms that support it
+avoid the intermediate resize, and a window manager that repositions new
+windows receives both values together.
+
+--------------------------
+### focus
+**Asks the desktop session to focus and raise the window**
+
+```JavaScript
+Boolean WebView.focus();
+```
+
+Returns:
+* Boolean, true when the window reports keyboard focus after the request
+
+The programmatic counterpart of clicking the window, with the same
+semantics as active(). Unlike active() it reports whether the window
+claims keyboard focus right after the request: a session can deny it
+(Wayland compositors, foreground restrictions, CI desktops) and the call
+then returns false. `[gui.capabilities](../../module/ifs/gui.md#capabilities).window.focusRequest` tells upfront
+whether the session is able to honour the request at all.
+
+--------------------------
+### waitForClose
+**Waits until the window is closed**
+
+```JavaScript
+WebView.waitForClose();
+```
+
+Blocks the calling fiber until the native window is gone and the `close`
+event fired. Calling it on a window that is already closed returns at
+once. It is the counterpart of a user-initiated close (the window manager
+button, Alt+F4, `window.close` from the page), which the caller cannot
+observe otherwise; `close()` itself already waits for the window to be
+gone before it returns.
 
 --------------------------
 ### getMenu
@@ -750,7 +903,7 @@ the [gui](../../module/ifs/gui.md) [module](../../module/ifs/module.md)'s create
 **Captures an image of the current window**
 
 ```JavaScript
-Buffer WebView.takeScreenshot(Boolean fullPage = false) async;
+Buffer WebView.takeScreenshot(Boolean fullPage = false);
 ```
 
 Parameters:
@@ -781,7 +934,6 @@ const win = gui.open({
     height: 200
 });
 win.setHtml('<html><body style="margin:0"><h1>shot</h1></body></html>');
-win.waitFor();
 
 const png = win.takeScreenshot();
 fs.writeFileSync(path.join(os.tmpdir(), 'webview-shot.png'), png);
@@ -795,16 +947,22 @@ win.close();
 **Closes the current window**
 
 ```JavaScript
-WebView.close() async;
+Boolean WebView.close();
 ```
 
-Destroys the native window and releases its page; the `close` event fires
-once the window is gone. A window opened with `hideOnClose: true` only
-hides when the user closes it with the window manager, while this call
-overrides that and destroys the window. After the call every member that
-needs the window throws "WebView: webview is closed", including a second
-`close`; the page can close its own window with `window.close`, which
-follows the same [path](../../module/ifs/path.md) and emits the same event.
+Returns:
+* Boolean, true when the window was destroyed, false when a close-requested listener cancelled it
+
+Destroys the native window, releases its page and blocks the calling fiber
+until the window is gone and the `close` event fired. A window opened with
+`hideOnClose: true` only hides when the user closes it with the window
+manager, while this call overrides that and destroys the window. A
+`close-requested` listener can cancel the close by calling
+`ev.preventDefault()`; the call then returns false and the window stays
+open. After the window is gone every member that needs it throws
+"WebView: webview is closed", including a second `close`; the page can
+close its own window with `window.close`, which follows the same [path](../../module/ifs/path.md) and
+emits the same event. Use `destroy` to skip the listeners.
 
 Example — observe the close event of a window closed from fibjs:
 
@@ -821,7 +979,40 @@ win.on('close', function() {
     console.log('window closed');
 });
 
-win.close();
+console.log(win.close()); // true
+```
+
+--------------------------
+### destroy
+**Destroys the current window, ignoring the close listeners**
+
+```JavaScript
+WebView.destroy();
+```
+
+The unconditional form of `close`: the native window is destroyed and the
+call blocks until it is gone, whether or not a `close-requested` listener
+would have cancelled a normal close. It is what an application shutdown or
+a "quit now" menu item uses, where a page with unsaved state must not be
+able to block the exit.
+
+Example — tear the window down from a shutdown [path](../../module/ifs/path.md):
+
+```JavaScript
+// requires: long-running
+const gui = require('gui');
+
+const win = gui.open({
+    width: 320,
+    height: 200
+});
+win.on('close-requested', function(ev) {
+    ev.preventDefault();
+});
+
+console.log(win.close()); // false: the listener refused
+win.destroy();
+console.log(win.isVisible()); // throws: the window is gone
 ```
 
 --------------------------
@@ -829,7 +1020,7 @@ win.close();
 **Sends a message into the webview**
 
 ```JavaScript
-WebView.postMessage(String msg) async;
+WebView.postMessage(String msg);
 ```
 
 Parameters:
@@ -927,11 +1118,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object WebView.on(Object map);
+Object WebView.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -971,22 +1162,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object WebView.addListener(Object map);
+Object WebView.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -1071,11 +1262,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object WebView.prependListener(Object map);
+Object WebView.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1108,11 +1299,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object WebView.once(Object map);
+Object WebView.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1143,11 +1334,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object WebView.prependOnceListener(Object map);
+Object WebView.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1209,11 +1400,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object WebView.off(Object map);
+Object WebView.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1238,7 +1429,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -1253,22 +1444,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object WebView.removeListener(Object map);
+Object WebView.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -1322,8 +1513,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -1345,32 +1535,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-WebView.setMaxListeners(Integer n);
+EventEmitter WebView.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer WebView.getMaxListeners();
+Integer WebView.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -1482,7 +1697,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit
@@ -1612,8 +1827,47 @@ Parameters:
 
 Fired when the main document finished loading. `ev.url` carries the loaded
 URL and `ev.type`/`ev.target` identify the event and the WebView. The
-event also resolves the `waitFor` calls waiting for that URL, so it marks
-the point where the DOM can be read with `eval` or `getHtml`.
+event releases a `waitForLoad` waiting for that URL, so it marks the point
+where the DOM can be read with `eval` or `getHtml`; the navigation members
+block until it fired and do not need a listener.
+
+--------------------------
+### load-failed
+**Queries and binds the navigation failed event, equivalent to on("load-failed", func);**
+
+```JavaScript
+event WebView.load - failed(Object ev);
+```
+
+Parameters:
+* ev: Object, the event [object](object.md), carrying the failed [url](../../module/ifs/url.md) and the engine message
+
+Fired when a navigation ended without loading its document: an
+unreachable host, a refused connection, a certificate error or a URL the
+engine cannot handle. `ev.url` carries the URL that was requested and
+`ev.message` describes the failure as reported by the engine; the
+navigation members throw the same failure instead of returning, so a
+listener is only needed when the navigation was started by the page.
+
+Example — report a broken navigation started by the page:
+
+```JavaScript
+// requires: long-running
+const gui = require('gui');
+
+const win = gui.open({
+    width: 320,
+    height: 200
+});
+
+win.on('load-failed', function(ev) {
+    console.log(ev.url + ': ' + ev.message);
+    win.close();
+});
+
+win.setHtml('<html><body><script>location.href = "http://127.0.0.1:1/";</script></body></html>');
+win.waitForLoad();
+```
 
 --------------------------
 ### move
@@ -1728,6 +1982,132 @@ Fired once after the native window has been destroyed, whatever closed it:
 The event [object](object.md) is otherwise empty apart from `type` and `target`. After
 it fires the WebView [object](object.md) is unusable - its members throw - so release
 any state kept for the window here.
+
+--------------------------
+### close-requested
+**Emitted before the window is closed, allowing the application to cancel**
+
+```JavaScript
+event WebView.close - requested(Object ev);
+```
+
+Parameters:
+* ev: Object, the cancelable [DOMEvent](DOMEvent.md) whose preventDefault() cancels the close
+
+Fired when the window is about to be destroyed: the window-manager close
+button, the page's `window.close` and the `close()` member all consult it
+first. Call `ev.preventDefault()` in a listener to keep the window open;
+the platform then treats the request as handled and nothing is destroyed,
+and `close()` returns false. `destroy()` skips this event and closes
+unconditionally. The event [object](object.md) is a [DOMEvent](DOMEvent.md): it carries `type`,
+`cancelable`, `defaultPrevented` and the `preventDefault()` and
+`stopPropagation()` methods.
+
+--------------------------
+### show
+**Emitted when the window becomes visible**
+
+```JavaScript
+event WebView.show(Object ev);
+```
+
+Parameters:
+* ev: Object, the event [object](object.md)
+
+Fired when the native window is mapped and starts to show, whether the
+change came from the show API, from restoring a minimized window or from
+the platform revealing it again. The event [object](object.md) carries only `type` and
+`target`; there is no payload.
+
+--------------------------
+### hide
+**Emitted when the window is hidden**
+
+```JavaScript
+event WebView.hide(Object ev);
+```
+
+Parameters:
+* ev: Object, the event [object](object.md)
+
+Fired when the native window stops being mapped: the hide API, minimizing
+on platforms that unmap the window, or the window manager taking it off
+screen. The event [object](object.md) carries only `type` and `target`.
+
+--------------------------
+### minimize
+**Emitted when the window is minimized**
+
+```JavaScript
+event WebView.minimize(Object ev);
+```
+
+Parameters:
+* ev: Object, the event [object](object.md)
+
+Fired after the platform applied the minimized state, which may be a
+moment after the `state` property was written. The window keeps rendering
+its last frame; resources are not released.
+
+--------------------------
+### maximize
+**Emitted when the window is maximized**
+
+```JavaScript
+event WebView.maximize(Object ev);
+```
+
+Parameters:
+* ev: Object, the event [object](object.md)
+
+Fired after the platform applied the maximized state. Maximizing is a
+window-manager operation, so the resulting size can differ from the screen
+size on platforms that reserve space for panels or docks.
+
+--------------------------
+### restore
+**Emitted when the window leaves the minimized or maximized state**
+
+```JavaScript
+event WebView.restore(Object ev);
+```
+
+Parameters:
+* ev: Object, the event [object](object.md)
+
+Fired when the platform puts the window back into the normal state, from
+minimizing, maximizing or fullscreen depending on the platform. The event
+[object](object.md) carries only `type` and `target`.
+
+--------------------------
+### enter-fullscreen
+**Emitted when the window enters fullscreen**
+
+```JavaScript
+event WebView.enter - fullscreen(Object ev);
+```
+
+Parameters:
+* ev: Object, the event [object](object.md)
+
+Fired after the platform entered fullscreen, which includes the animation
+time on macOS where the transition is asynchronous. `state` reads
+`fullscreen` once the event fired.
+
+--------------------------
+### leave-fullscreen
+**Emitted when the window leaves fullscreen**
+
+```JavaScript
+event WebView.leave - fullscreen(Object ev);
+```
+
+Parameters:
+* ev: Object, the event [object](object.md)
+
+Fired after the platform left fullscreen and the previous window state was
+restored. `state` reads `normal`, `minimized` or `maximized` once the
+event fired, depending on what the session restored.
 
 --------------------------
 ### message

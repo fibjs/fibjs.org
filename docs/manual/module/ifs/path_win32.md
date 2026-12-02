@@ -97,8 +97,8 @@ console.log(win32.toNamespacedPath('//server/share/f'));
 
 Notes:
 
-- Node.js exposes the same rule set as require('[path](path.md)').win32; fibjs also provides the
-  require('[path](path.md)/win32') subpath form and documents the rule set as the path_win32 definition.
+- The rule set is available as require('[path](path.md)').win32 and as the
+  require('[path](path.md)/win32') subpath form; it is documented as the path_win32 definition.
 - fullpath is implemented only on Windows builds; on other platforms it throws
   'not supported on none Win32 platform !'.
 
@@ -178,11 +178,11 @@ extname('C:\\dir.name\\file') is '' because the dot is in a parent segment.
 **Formats a [path](path.md) [object](../../object/ifs/object.md) into a win32 [path](path.md) string, the inverse of parse**
 
 ```JavaScript
-static String path_win32.format(Object pathObject);
+static String path_win32.format((String root, String dir, String base, String ext, String name) pathObject);
 ```
 
 Parameters:
-* pathObject: Object, the [path](path.md) [object](../../object/ifs/object.md)
+* pathObject: (String root, String dir, String base, String ext, String name), the [path](path.md) [object](../../object/ifs/object.md)
 
 Returns:
 * String, the formatted [path](path.md)
@@ -293,7 +293,7 @@ Parameters:
 Returns:
 * String, the full [path](path.md)
 
-A fibjs extension, not part of Node.js, and implemented only on Windows: on other
+An extension of the rule set, implemented only on Windows: on other
 platforms it throws 'not supported on none Win32 platform !'. On Windows the [path](path.md) is
 passed to GetFullPathNameW, which anchors a relative [path](path.md) to the current directory of the
 current drive and expands the result, keeping the win32 separators.

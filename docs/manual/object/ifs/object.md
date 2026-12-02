@@ -102,13 +102,14 @@ digraph {
     DbConnection [tooltip="DbConnection", URL="DbConnection.md", label="{DbConnection}"];
     MySQL [tooltip="MySQL", URL="MySQL.md", label="{MySQL}"];
     SQLite [tooltip="SQLite", URL="SQLite.md", label="{SQLite}"];
-    Digest [tooltip="Digest", URL="Digest.md", label="{Digest}"];
     DirEntry [tooltip="DirEntry", URL="DirEntry.md", label="{DirEntry}"];
+    DnsResolver [tooltip="DnsResolver", URL="DnsResolver.md", label="{DnsResolver}"];
     ECDH [tooltip="ECDH", URL="ECDH.md", label="{ECDH}"];
     EventEmitter [tooltip="EventEmitter", URL="EventEmitter.md", label="{EventEmitter}"];
     AbortSignal [tooltip="AbortSignal", URL="AbortSignal.md", label="{AbortSignal}"];
     ChildProcess [tooltip="ChildProcess", URL="ChildProcess.md", label="{ChildProcess}"];
     DgramSocket [tooltip="DgramSocket", URL="DgramSocket.md", label="{DgramSocket}"];
+    Digest [tooltip="Digest", URL="Digest.md", label="{Digest}"];
     EventSource [tooltip="EventSource", URL="EventSource.md", label="{EventSource}"];
     FSWatcher [tooltip="FSWatcher", URL="FSWatcher.md", label="{FSWatcher}"];
     Http2Session [tooltip="Http2Session", URL="Http2Session.md", label="{Http2Session}"];
@@ -121,6 +122,7 @@ digraph {
     WebSocketMessage [tooltip="WebSocketMessage", URL="WebSocketMessage.md", label="{WebSocketMessage}"];
     MessagePort [tooltip="MessagePort", URL="MessagePort.md", label="{MessagePort}"];
     RTCDataChannel [tooltip="RTCDataChannel", URL="RTCDataChannel.md", label="{RTCDataChannel}"];
+    RTCListener [tooltip="RTCListener", URL="RTCListener.md", label="{RTCListener}"];
     RTCPeerConnection [tooltip="RTCPeerConnection", URL="RTCPeerConnection.md", label="{RTCPeerConnection}"];
     Service [tooltip="Service", URL="Service.md", label="{Service}"];
     StatsWatcher [tooltip="StatsWatcher", URL="StatsWatcher.md", label="{StatsWatcher}"];
@@ -144,6 +146,8 @@ digraph {
     WebView [tooltip="WebView", URL="WebView.md", label="{WebView}"];
     Worker [tooltip="Worker", URL="Worker.md", label="{Worker}"];
     ZlibCodec [tooltip="ZlibCodec", URL="ZlibCodec.md", label="{ZlibCodec}"];
+    BrotliCompress [tooltip="BrotliCompress", URL="BrotliCompress.md", label="{BrotliCompress}"];
+    BrotliDecompress [tooltip="BrotliDecompress", URL="BrotliDecompress.md", label="{BrotliDecompress}"];
     Deflate [tooltip="Deflate", URL="Deflate.md", label="{Deflate}"];
     DeflateRaw [tooltip="DeflateRaw", URL="DeflateRaw.md", label="{DeflateRaw}"];
     Gunzip [tooltip="Gunzip", URL="Gunzip.md", label="{Gunzip}"];
@@ -151,6 +155,8 @@ digraph {
     Inflate [tooltip="Inflate", URL="Inflate.md", label="{Inflate}"];
     InflateRaw [tooltip="InflateRaw", URL="InflateRaw.md", label="{InflateRaw}"];
     Unzip [tooltip="Unzip", URL="Unzip.md", label="{Unzip}"];
+    ZstdCompress [tooltip="ZstdCompress", URL="ZstdCompress.md", label="{ZstdCompress}"];
+    ZstdDecompress [tooltip="ZstdDecompress", URL="ZstdDecompress.md", label="{ZstdDecompress}"];
     Fiber [tooltip="Fiber", URL="Fiber.md", label="{Fiber}"];
     FileHandle [tooltip="FileHandle", URL="FileHandle.md", label="{FileHandle}"];
     Handler [tooltip="Handler", URL="Handler.md", label="{Handler}"];
@@ -206,6 +212,7 @@ digraph {
     Tray [tooltip="Tray", URL="Tray.md", label="{Tray}"];
     UrlObject [tooltip="UrlObject", URL="UrlObject.md", label="{UrlObject}"];
     Verify [tooltip="Verify", URL="Verify.md", label="{Verify}"];
+    WASIHost [tooltip="WASIHost", URL="WASIHost.md", label="{WASIHost}"];
     X509Certificate [tooltip="X509Certificate", URL="X509Certificate.md", label="{X509Certificate}"];
     X509CertificateRequest [tooltip="X509CertificateRequest", URL="X509CertificateRequest.md", label="{X509CertificateRequest}"];
     XMLSerializer [tooltip="XMLSerializer", URL="XMLSerializer.md", label="{XMLSerializer}"];
@@ -241,13 +248,14 @@ digraph {
     object -> DbConnection [dir=back];
     DbConnection -> MySQL [dir=back];
     DbConnection -> SQLite [dir=back];
-    object -> Digest [dir=back];
     object -> DirEntry [dir=back];
+    object -> DnsResolver [dir=back];
     object -> ECDH [dir=back];
     object -> EventEmitter [dir=back];
     EventEmitter -> AbortSignal [dir=back];
     EventEmitter -> ChildProcess [dir=back];
     EventEmitter -> DgramSocket [dir=back];
+    EventEmitter -> Digest [dir=back];
     EventEmitter -> EventSource [dir=back];
     EventEmitter -> FSWatcher [dir=back];
     EventEmitter -> Http2Session [dir=back];
@@ -260,6 +268,7 @@ digraph {
     Message -> WebSocketMessage [dir=back];
     EventEmitter -> MessagePort [dir=back];
     EventEmitter -> RTCDataChannel [dir=back];
+    EventEmitter -> RTCListener [dir=back];
     EventEmitter -> RTCPeerConnection [dir=back];
     EventEmitter -> Service [dir=back];
     EventEmitter -> StatsWatcher [dir=back];
@@ -283,6 +292,8 @@ digraph {
     EventEmitter -> WebView [dir=back];
     EventEmitter -> Worker [dir=back];
     EventEmitter -> ZlibCodec [dir=back];
+    ZlibCodec -> BrotliCompress [dir=back];
+    ZlibCodec -> BrotliDecompress [dir=back];
     ZlibCodec -> Deflate [dir=back];
     ZlibCodec -> DeflateRaw [dir=back];
     ZlibCodec -> Gunzip [dir=back];
@@ -290,6 +301,8 @@ digraph {
     ZlibCodec -> Inflate [dir=back];
     ZlibCodec -> InflateRaw [dir=back];
     ZlibCodec -> Unzip [dir=back];
+    ZlibCodec -> ZstdCompress [dir=back];
+    ZlibCodec -> ZstdDecompress [dir=back];
     object -> Fiber [dir=back];
     object -> FileHandle [dir=back];
     object -> Handler [dir=back];
@@ -345,6 +358,7 @@ digraph {
     object -> Tray [dir=back];
     object -> UrlObject [dir=back];
     object -> Verify [dir=back];
+    object -> WASIHost [dir=back];
     object -> X509Certificate [dir=back];
     object -> X509CertificateRequest [dir=back];
     object -> XMLSerializer [dir=back];

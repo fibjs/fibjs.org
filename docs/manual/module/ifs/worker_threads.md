@@ -118,13 +118,13 @@ Notes:
 
 - The classes are also installed as globals (`Worker`, `MessagePort`, `MessageChannel` and
   `MessageEvent`).
-- Differences from Node.js: `worker.exitCode`, `worker.stdin`, `worker.stdout` and
-  `worker.stderr` are not provided; a transfer list only detaches ArrayBuffers and a [MessagePort](../../object/ifs/MessagePort.md)
+- Not provided: `worker.exitCode`, `worker.stdin`, `worker.stdout` and
+  `worker.stderr`; a transfer list only detaches ArrayBuffers and a [MessagePort](../../object/ifs/MessagePort.md)
   cannot be transferred or used as workerData; the `markAs*` helpers are no-ops.
-- Thread affinity: by default all JavaScript of one isolate runs on one dedicated OS thread
-  (`--no-js-thread-affinity` disables this), matching the N-API contract that a napi_env belongs
-  to a single thread. An extension using a blocking threadsafe function can self-deadlock in a
-  worker, as it would block the Node.js event loop.
+- Threading: every isolate runs all of its JavaScript on one dedicated OS thread,
+  matching the N-API contract that a napi_env belongs to a single thread. An extension using a blocking
+  threadsafe function can self-deadlock in a worker, as it would block the event loop of a
+  single-threaded runtime.
 
 ## Objects
         
@@ -177,11 +177,10 @@ Returns:
 
 Dequeues messages in FIFO order without starting the port and without invoking its `message`
 listeners; returns `undefined` when the queue is empty. The result is an [object](../../object/ifs/object.md) with a single
-`message` field holding the deserialized value. `port` must be a [MessagePort](../../object/ifs/MessagePort.md): as in Node.js
-there is no `worker.port`, so use a channel created with `new [MessageChannel](../../object/ifs/MessageChannel.md)()` or a
-`parentPort` inside a worker. A value that is not a [MessagePort](../../object/ifs/MessagePort.md) throws `TypeError`; fibjs
-reports its native coercion error (`[20005] The argument could not be coerced to the
-specified type.`) instead of Node.js's `ERR_INVALID_ARG_TYPE`.
+`message` field holding the deserialized value. `port` must be a [MessagePort](../../object/ifs/MessagePort.md): there is no
+`worker.port`, so use a channel created with `new [MessageChannel](../../object/ifs/MessageChannel.md)()` or a
+`parentPort` inside a worker. A value that is not a [MessagePort](../../object/ifs/MessagePort.md) throws `TypeError`
+(`[20005] The argument could not be coerced to the specified type.`).
 
 Example — drain two messages without a listener:
 
@@ -215,8 +214,7 @@ static worker_threads.markAsUncloneable(Value object);
 Parameters:
 * object: Value, the [object](../../object/ifs/object.md) to mark
 
-Node.js makes `postMessage` throw when a marked [object](../../object/ifs/object.md) is used as a message; fibjs
-serializes with V8's ValueSerializer, which does not honor the mark, so the call has no
+The mark is not honored: serialization uses V8's ValueSerializer, which ignores it, so the call has no
 effect and never throws. It is provided because packages such as undici call it in Web API
 constructors; primitives are accepted and ignored exactly like objects.
 
@@ -231,8 +229,8 @@ static worker_threads.markAsUntransferable(Value object);
 Parameters:
 * object: Value, the [object](../../object/ifs/object.md) to mark
 
-fibjs only detaches ArrayBuffer entries of a transfer list, so the mark has nothing to
-affect. The call is accepted for compatibility with Node.js callers and returns undefined.
+Only ArrayBuffer entries of a transfer list are detached, so the mark has nothing to
+affect. The call is accepted for compatibility with existing callers and returns undefined.
 
 --------------------------
 ### isMarkedAsUntransferable
@@ -248,8 +246,8 @@ Parameters:
 Returns:
 * Boolean, returns whether the [object](../../object/ifs/object.md) is marked as untransferable; always false in fibjs
 
-Because markAsUntransferable is a no-op, no [object](../../object/ifs/object.md) is ever marked; the function exists for
-compatibility with Node.js callers and returns false for every value, primitives included.
+Because markAsUntransferable is a no-op, no [object](../../object/ifs/object.md) is ever marked; the function returns false
+for every value, primitives included.
 
 ## Static Properties
         
@@ -261,7 +259,7 @@ static readonly Boolean worker_threads.isMainThread;
 ```
 
 True in the main isolate and false in every [Worker](../../object/ifs/Worker.md), in both cases for the isolate that
-evaluates the expression; Node.js exposes the same boolean.
+evaluates the expression.
 
 --------------------------
 ### threadId
@@ -273,7 +271,7 @@ static readonly Integer worker_threads.threadId;
 
 Zero in the main thread; inside a [Worker](../../object/ifs/Worker.md), the positive id that is also available as
 `[Worker](../../object/ifs/Worker.md)#threadId`. It is a logical fibjs isolate id (not an OS thread id) and is not stable
-across runs; Node.js assigns small sequential ids from 1 in the same way.
+across runs; ids are small sequential numbers starting at 1.
 
 --------------------------
 ### parentPort

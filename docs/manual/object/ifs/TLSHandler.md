@@ -33,9 +33,8 @@ Concepts:
   [object](object.md) or a [path](../../module/ifs/path.md)/address string, normalized exactly like the [net.TcpServer](../../module/ifs/net.md#TcpServer) listener. [Routing](Routing.md)
   is not supported at the TLS layer (isRouting() is false), because a raw stream has no message
   to route.
-- **Node.js differences**: Node.js has no standalone equivalent; it wraps connections manually
-  with `new [tls.TLSSocket](../../module/ifs/tls.md#TLSSocket)(socket, { isServer: true })` or uses [tls.createServer](../../module/ifs/tls.md#createServer)()/https.Server.
-  The class is exported as [tls.Handler](../../module/ifs/tls.md#Handler) (there is no tls.TLSHandler).
+- **Notes**: the class is exported as [tls.Handler](../../module/ifs/tls.md#Handler) and wraps an already accepted
+  connection (the handler a [tls.Server](../../module/ifs/tls.md#Server) invokes for each connection).
 
 Obtained from:
 - `tls.Handler` — the class alias of the [tls](../../module/ifs/tls.md) [module](../../module/ifs/module.md);
@@ -51,18 +50,18 @@ const crypto = require('crypto');
 const pk = crypto.generateKeyPair('ec', {
     namedCurve: 'secp256r1'
 });
-const cert = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const cert = crypto.generateX509Certificate({
     subject: {
         CN: 'localhost'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'localhost'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 1,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
 const ctx = tls.createSecureContext({
     key: pk.privateKey,
@@ -76,7 +75,7 @@ const server = net.createServer(new tls.Handler(ctx, (conn) => {
 server.listen(0, '127.0.0.1');
 
 const client = tls.connect(server.address().port, 'localhost', {
-    ca: cert.pem
+    ca: cert
 });
 client.write('handler');
 console.log(client.read().toString()); // handler
@@ -95,18 +94,18 @@ const crypto = require('crypto');
 const pk = crypto.generateKeyPair('ec', {
     namedCurve: 'secp256r1'
 });
-const cert = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const cert = crypto.generateX509Certificate({
     subject: {
         CN: 'localhost'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'localhost'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 2,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
 
 // the port constructor binds immediately, start() begins accepting
@@ -120,7 +119,7 @@ const server = new net.TcpServer(0, new tls.Handler({
 server.start();
 
 const client = tls.connect(server.socket.localPort, 'localhost', {
-    ca: cert.pem
+    ca: cert
 });
 client.write('wrapped');
 console.log(client.read().toString()); // wrapped
@@ -150,12 +149,12 @@ digraph {
 
 ```JavaScript
 new TLSHandler(SecureContext context,
-    Function(TLSSocket socket) => Value handler);
+    Function(TLSSocket socket) => void handler);
 ```
 
 Parameters:
 * context: [SecureContext](SecureContext.md), specifies the secure context used to create TLSHandler
-* handler: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([TLSSocket](TLSSocket.md) socket) => Value | Object | String, the connection handler
+* handler: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([TLSSocket](TLSSocket.md) socket) => void, the connection handler
 
 The context is used as it is for the server-side handshake, so it normally carries the
 certificate and key; a context without them makes every handshake fail. The handler forms
@@ -167,12 +166,12 @@ a [path](../../module/ifs/path.md)/address string.
 
 ```JavaScript
 new TLSHandler(Object options,
-    Function(TLSSocket socket) => Value handler);
+    Function(TLSSocket socket) => void handler);
 ```
 
 Parameters:
 * options: Object, the options needed to create a secure context with [tls.createSecureContext](../../module/ifs/tls.md#createSecureContext)
-* handler: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([TLSSocket](TLSSocket.md) socket) => Value | Object | String, the connection handler
+* handler: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([TLSSocket](TLSSocket.md) socket) => void, the connection handler
 
 The options build a server context (isServer true) immediately, so invalid or incomplete
 material fails here instead of at handshake time; this is equivalent to building the
@@ -214,18 +213,18 @@ const crypto = require('crypto');
 const pk = crypto.generateKeyPair('ec', {
     namedCurve: 'secp256r1'
 });
-const cert = crypto.createCertificateRequest({
-    key: pk.privateKey,
+const cert = crypto.generateX509Certificate({
     subject: {
         CN: 'localhost'
-    }
-}).issue({
-    key: pk.privateKey,
-    issuer: {
-        CN: 'localhost'
     },
-    validFrom: new Date(Date.now() - 1000),
-    days: 1
+    publicKey: pk.privateKey,
+    serialNumber: 3,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: pk.privateKey
+    }
 });
 
 // the handler converts every accepted raw stream into a TLS stream and then
@@ -333,32 +332,28 @@ Parameters:
 * v: [object](object.md), the message or [object](object.md) to [process](../../module/ifs/process.md)
 
 Returns:
-* [Handler](Handler.md), returns the next handler
+* [Handler](Handler.md), returns the next handler, or null when this stage completes
 
-The call is a single stage of the pipeline: the handler processes v and
-the returned value is the next handler to run, or null when the message
-processing is finished. For a JavaScript handler this is the value the
-function returned (converted to a handler); for a routing it is the
-handler of the matched rule; for a chain it is the handler that should run
-next. The method is asynchronous and blocks the current fiber until the
-stage completes; [mq.invoke](../../module/ifs/mq.md#invoke) is the loop that keeps invoking the returned
-handler until null.
+The call is a single stage of the pipeline. A native handler may return
+the next handler to run; a JavaScript handler processes v, its return value
+is ignored, and this method returns null (callback-style wrappers return an
+internal wait handler). For a routing the result is the handler of the
+matched rule; for a chain it is the handler that should run next. The method
+is asynchronous and blocks the current fiber until the stage completes;
+[mq.invoke](../../module/ifs/mq.md#invoke) is the loop that keeps invoking a native handler chain until null.
 
-Example — run one stage and continue with the returned handler:
+Example — run a function handler:
 
 ```JavaScript
 const mq = require('mq');
 
 const step = new mq.Handler((v) => {
     console.log('stage: ' + v.value);
-    return new mq.Handler((v) => console.log('returned handler ran'));
 });
 
 const msg = new mq.Message();
 msg.value = 'x';
-const next = step.invoke(msg);
-console.log(next instanceof mq.Handler); // true
-next.invoke(msg);
+console.log(step.invoke(msg)); // null
 ```
 
 --------------------------

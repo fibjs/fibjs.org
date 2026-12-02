@@ -4,7 +4,7 @@ The signals table of [os.constants](os.md#constants): the signal numbers of the 
 Reached through `require('[os](os.md)').constants.signals`. On POSIX the names and numbers match the
 host's `<signal.h>` (verified against the Linux x86-64 headers) and include the aliases
 SIGIOT = SIGABRT and SIGPOLL = SIGIO; SIGSTKFLT and SIGPWR exist only on Linux. Windows
-exposes the same names (matching Node.js) but can deliver only a few of them.
+exposes the same names but can deliver only a few of them.
 
 Concepts:
 

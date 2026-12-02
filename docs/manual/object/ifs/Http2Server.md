@@ -29,8 +29,8 @@ Concepts:
 - **ALPN and certificates**: the [SecureContext](SecureContext.md) must be a TLS server context and should
   advertise the `h2` protocol (`alpnProtocols: ['h2']`). Clients created by [http2.connect](../../module/ifs/http2.md#connect)
   always offer `h2`; without it the TLS handshake negotiates no protocol (a fibjs client
-  still speaks HTTP/2, a Node.js client refuses the connection).
-- **Node.js differences**: Http2Server always uses TLS - there is no h2c server, no
+  still speaks HTTP/2, a client that requires h2 refuses the connection).
+- **Notes**: Http2Server always uses TLS - there is no h2c server, no
   separate Http2SecureServer and no `allowHTTP1` fallback; requests are handled through
   the session/stream events instead of a server-level `stream` event; and server push is
   not implemented.
@@ -55,32 +55,43 @@ const caKey = crypto.generateKeyPair('rsa', {
 const srvKey = crypto.generateKeyPair('rsa', {
     modulusLength: 2048
 });
-const ca = crypto.createCertificateRequest({
-    key: caKey.privateKey,
+const ca = crypto.generateX509Certificate({
     subject: {
         CN: 'fibjs.org'
-    }
-}).issue({
-    key: caKey.privateKey,
-    ca: true,
-    issuer: {
-        CN: 'fibjs.org'
-    }
+    },
+    publicKey: caKey.privateKey,
+    serialNumber: 1,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
+    },
+    extensions: [{
+        type: 'basicConstraints',
+        critical: true,
+        ca: true
+    }]
 });
-const crt = crypto.createCertificateRequest({
-    key: srvKey.privateKey,
-    subject: {
-        CN: 'localhost'
-    }
-}).issue({
-    key: caKey.privateKey,
-    issuer: {
-        CN: 'fibjs.org'
+const crt = crypto.generateX509Certificate({
+    csr: crypto.createCertificateRequest({
+        key: srvKey.privateKey,
+        subject: {
+            CN: 'localhost'
+        }
+    }),
+    issuer: ca,
+    serialNumber: 2,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
     }
 });
 const ctx = tls.createSecureContext({
     key: srvKey.privateKey.export(),
-    cert: crt.pem,
+    cert: crt,
     requestCert: false,
     alpnProtocols: ['h2']
 }, true);
@@ -125,32 +136,43 @@ const caKey = crypto.generateKeyPair('rsa', {
 const srvKey = crypto.generateKeyPair('rsa', {
     modulusLength: 2048
 });
-const ca = crypto.createCertificateRequest({
-    key: caKey.privateKey,
+const ca = crypto.generateX509Certificate({
     subject: {
         CN: 'fibjs.org'
-    }
-}).issue({
-    key: caKey.privateKey,
-    ca: true,
-    issuer: {
-        CN: 'fibjs.org'
-    }
+    },
+    publicKey: caKey.privateKey,
+    serialNumber: 3,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
+    },
+    extensions: [{
+        type: 'basicConstraints',
+        critical: true,
+        ca: true
+    }]
 });
-const crt = crypto.createCertificateRequest({
-    key: srvKey.privateKey,
-    subject: {
-        CN: 'localhost'
-    }
-}).issue({
-    key: caKey.privateKey,
-    issuer: {
-        CN: 'fibjs.org'
+const crt = crypto.generateX509Certificate({
+    csr: crypto.createCertificateRequest({
+        key: srvKey.privateKey,
+        subject: {
+            CN: 'localhost'
+        }
+    }),
+    issuer: ca,
+    serialNumber: 4,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
     }
 });
 const ctx = tls.createSecureContext({
     key: srvKey.privateKey.export(),
-    cert: crt.pem,
+    cert: crt,
     requestCert: false,
     alpnProtocols: ['h2']
 }, true);
@@ -215,12 +237,12 @@ digraph {
 
 ```JavaScript
 new Http2Server(SecureContext context,
-    Function(HttpRequest req, HttpResponse res) => Value hdlr);
+    Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
 * context: [SecureContext](SecureContext.md), [SecureContext](SecureContext.md) secure context
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => Value | Object | String, the request handler, accepted for compatibility
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => void, the request handler, accepted for compatibility
 
 This is the first of four constructor forms; the shared handler forms of
 [http.createServer](../../module/ifs/http.md#createServer) are:
@@ -248,13 +270,13 @@ The four forms differ in how the server is created and bound:
 ```JavaScript
 new Http2Server(SecureContext context,
     Integer port,
-    Function(HttpRequest req, HttpResponse res) => Value hdlr);
+    Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
 * context: [SecureContext](SecureContext.md), [SecureContext](SecureContext.md) secure context
 * port: Integer, listening port
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => Value | Object | String, the request handler, accepted for compatibility
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => void, the request handler, accepted for compatibility
 
 The socket is bound immediately, so listen() must not be called; start() begins
 accepting connections. See the first constructor for the handler forms and the
@@ -267,14 +289,14 @@ session/stream dispatch; the handler is accepted but not invoked.
 new Http2Server(SecureContext context,
     String addr,
     Integer port,
-    Function(HttpRequest req, HttpResponse res) => Value hdlr);
+    Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
 * context: [SecureContext](SecureContext.md), [SecureContext](SecureContext.md) secure context
 * addr: String, listening address
 * port: Integer, listening port
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => Value | Object | String, the request handler, accepted for compatibility
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => void, the request handler, accepted for compatibility
 
 The socket is bound immediately, so listen() must not be called; start() begins
 accepting connections. See the first constructor for the handler forms and the
@@ -285,12 +307,12 @@ session/stream dispatch; the handler is accepted but not invoked.
 
 ```JavaScript
 new Http2Server(Object options,
-    Function(HttpRequest req, HttpResponse res) => Value hdlr);
+    Function(HttpRequest req, HttpResponse res) => void hdlr);
 ```
 
 Parameters:
 * options: Object, the options for creating the [SecureContext](SecureContext.md)
-* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => Value | Object | String, the request handler, accepted for compatibility
+* hdlr: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([HttpRequest](HttpRequest.md) req, [HttpResponse](HttpResponse.md) res) => void, the request handler, accepted for compatibility
 
 The options create the [SecureContext](SecureContext.md) (key, cert, ca, requestCert, alpnProtocols,
 ...) and are not used to bind: unlike [TLSServer](TLSServer.md), `address`/`port` are not read from
@@ -469,7 +491,6 @@ readonly Socket Http2Server.socket;
 The underlying listening [Socket](Socket.md) exposes the bound family/localAddress/localPort; it is useful
 for diagnostics, but do not call accept on it because the server owns the accept loop. It
 throws when the server was created by the handler-only constructor and is not bound yet.
-Node.js hides the listening handle.
 
 --------------------------
 ### timeout
@@ -529,43 +550,59 @@ const keyA = crypto.generateKeyPair('rsa', {
 const keyB = crypto.generateKeyPair('rsa', {
     modulusLength: 2048
 });
-const ca = crypto.createCertificateRequest({
-    key: caKey.privateKey,
+const ca = crypto.generateX509Certificate({
     subject: {
         CN: 'fibjs.org'
-    }
-}).issue({
-    key: caKey.privateKey,
-    ca: true,
-    issuer: {
-        CN: 'fibjs.org'
+    },
+    publicKey: caKey.privateKey,
+    serialNumber: 5,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
+    },
+    extensions: [{
+        type: 'basicConstraints',
+        critical: true,
+        ca: true
+    }]
+});
+const crtA = crypto.generateX509Certificate({
+    csr: crypto.createCertificateRequest({
+        key: keyA.privateKey,
+        subject: {
+            CN: 'localhost'
+        }
+    }),
+    issuer: ca,
+    serialNumber: 6,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
     }
 });
-const crtA = crypto.createCertificateRequest({
-    key: keyA.privateKey,
-    subject: {
-        CN: 'localhost'
-    }
-}).issue({
-    key: caKey.privateKey,
-    issuer: {
-        CN: 'fibjs.org'
-    }
-});
-const crtB = crypto.createCertificateRequest({
-    key: keyB.privateKey,
-    subject: {
-        CN: 'localhost'
-    }
-}).issue({
-    key: caKey.privateKey,
-    issuer: {
-        CN: 'fibjs.org'
+const crtB = crypto.generateX509Certificate({
+    csr: crypto.createCertificateRequest({
+        key: keyB.privateKey,
+        subject: {
+            CN: 'localhost'
+        }
+    }),
+    issuer: ca,
+    serialNumber: 7,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
     }
 });
 const makeCtx = (key, cert) => tls.createSecureContext({
     key: key.privateKey.export(),
-    cert: cert.pem,
+    cert: cert,
     requestCert: false,
     alpnProtocols: ['h2']
 }, true);
@@ -620,8 +657,11 @@ overload: established sessions keep the old context.
 **Starts the current server**
 
 ```JavaScript
-Http2Server.start();
+TcpServer Http2Server.start();
 ```
+
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
 
 Begins the accept loop and emits 'listening'. The server must already be bound: the
 constructors with a port/address bind in the constructor while the handler-only form needs
@@ -633,7 +673,7 @@ error. Each accepted client is passed to the 'connection' listeners and then to 
 **Binds the address and port and starts listening for connections**
 
 ```JavaScript
-Http2Server.listen(Integer port,
+TcpServer Http2Server.listen(Integer port,
     String addr = "",
     Integer backlog = -1) async;
 ```
@@ -643,33 +683,41 @@ Parameters:
 * addr: String, specifies the TCP server listening address; "" means listening on all local addresses
 * backlog: Integer, specifies the maximum length of the connection queue, -1 means using the system default
 
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
+
  Binds and starts the accept loop in one call, emitting 'listening'. Port 0 asks the operating
  system for an ephemeral port, read it from address(). backlog -1 passes the system default to
  the operating system. A second listen on the same server throws ERR_SERVER_ALREADY_LISTEN,
- and a failed bind (for example EADDRINUSE) carries syscall 'listen' like Node.js.
+ and a failed bind (for example EADDRINUSE) carries syscall 'listen'.
 
 --------------------------
 ### stop
 **Closes the socket and aborts the running server**
 
 ```JavaScript
-Http2Server.stop() async;
+TcpServer Http2Server.stop() async;
 ```
+
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
 
 Closes the listening socket and emits 'close' immediately; the accepted connections are not
 closed and keep running in their handler fibers (the handler owns them). Stopping a server
-that was never bound is a no-op. Node.js server.close() instead waits for the active
-connections to end before emitting 'close'.
+that was never bound is a no-op.
 
 --------------------------
 ### close
 **Closes the socket and aborts the running server; an alias of stop()**
 
 ```JavaScript
-Http2Server.close() async;
+TcpServer Http2Server.close() async;
 ```
 
-Identical to stop(), provided for the Node.js naming; both are awaitable.
+Returns:
+* [TcpServer](TcpServer.md), returns the current server [object](object.md)
+
+Identical to stop(); both are awaitable.
 
 --------------------------
 ### address
@@ -685,8 +733,7 @@ Returns:
 The result has the shape { address, family, port }, where family is 'IPv4' or 'IPv6' and port
 is the real port after listen(0). For a unix socket or Windows pipe the address is the bound
 [path](../../module/ifs/path.md) while family/port are placeholders ('IPv4'/0). The method throws before the server is
-bound (number 20009); Node.js returns null instead and returns the [path](../../module/ifs/path.md) string for pipe
-servers.
+bound (number 20009).
 
 Example — discovering the port assigned to listen(0):
 
@@ -727,11 +774,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object Http2Server.on(Object map);
+Object Http2Server.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -771,22 +818,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object Http2Server.addListener(Object map);
+Object Http2Server.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -871,11 +918,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object Http2Server.prependListener(Object map);
+Object Http2Server.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -908,11 +955,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object Http2Server.once(Object map);
+Object Http2Server.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -943,11 +990,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object Http2Server.prependOnceListener(Object map);
+Object Http2Server.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1009,11 +1056,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object Http2Server.off(Object map);
+Object Http2Server.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1038,7 +1085,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -1053,22 +1100,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object Http2Server.removeListener(Object map);
+Object Http2Server.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -1122,8 +1169,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -1145,32 +1191,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-Http2Server.setMaxListeners(Integer n);
+EventEmitter Http2Server.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer Http2Server.getMaxListeners();
+Integer Http2Server.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -1282,7 +1353,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit
@@ -1368,8 +1439,7 @@ event Http2Server.listening();
 ```
 
 Emitted synchronously by start()/listen(), after the socket is listening and before the first
-accept; observe it with on('listening') or the onlistening shorthand. Node.js emits
-'listening' asynchronously once the bind completes.
+accept; observe it with on('listening') or the onlistening shorthand.
 
 --------------------------
 ### connection
@@ -1383,8 +1453,7 @@ Parameters:
 * socket: [Socket](Socket.md), the newly established [Socket](Socket.md) connection [object](object.md)
 
 Emitted before the handler is invoked for the same [Socket](Socket.md), on the accepting fiber; a long
-listener delays further accepts, so offload work to the handler or to a new fiber. Node.js
-emits 'connection' with its socket in the same way.
+listener delays further accepts, so offload work to the handler or to a new fiber.
 
 --------------------------
 ### error
@@ -1397,8 +1466,7 @@ event Http2Server.error(String msg);
 Parameters:
 * msg: String, the error message
 
-Emitted for accept-loop failures with a plain message string, not with an Error [object](object.md) as in
-Node.js. An exception thrown by the handler does not emit this event: it is logged and the
+Emitted for accept-loop failures with a plain message string, not with an Error [object](object.md). An exception thrown by the handler does not emit this event: it is logged and the
 connection is closed.
 
 --------------------------
@@ -1410,6 +1478,5 @@ event Http2Server.close();
 ```
 
 Emitted by stop()/close() immediately after the listening socket is closed, even when
-connections are still open. Node.js emits 'close' only after the server has stopped
-accepting and all connections have ended.
+connections are still open.
 

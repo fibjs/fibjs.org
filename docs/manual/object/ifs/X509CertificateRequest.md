@@ -5,10 +5,10 @@ matching private key, ready to be turned into a certificate
 
 A CSR proves possession of a private key and asks an issuer to certify the public key. It
 is created by [crypto.createCertificateRequest](../../module/ifs/crypto.md#createCertificateRequest), either from an options [object](object.md) (key material
-plus subject) or by parsing an existing PEM request. Calling issue with an issuer private
-key signs the request and returns the resulting [X509Certificate](X509Certificate.md): the subject and public key
-are copied from the request, while the issuer name, validity, constraints and extensions
-come from the issue options. The request itself is not a certificate and has no chain.
+plus subject) or by parsing an existing PEM/DER request. [Sign](Sign.md) it with
+[crypto.generateX509Certificate](../../module/ifs/crypto.md#generateX509Certificate)({ csr: req, ... }): the subject and public key are copied
+from the request, while the issuer certificate, serial, validity and extensions come from
+the generator options. The request itself is not a certificate and has no chain.
 
 Concepts:
 
@@ -17,22 +17,21 @@ Concepts:
   the key. checkPrivateKey performs that check; it is the only verification member here.
 - **Subject and extensions**: subject is the DN requested by the applicant; subjectAltName
   and infoAccess expose extensions when a parsed request carries them. Requests created by
-  fibjs contain no extensions, so those members are undefined for them, and issue does not
-  copy them into the certificate.
-- **Issuing**: issue signs the request with the issuer's private key (which may differ from
-  the request key), copies the subject and public key, and adds the basic constraints, key
-  usage and Netscape type extensions from its options. The result is a regular
-  [X509Certificate](X509Certificate.md); verify it with the issuer public key to confirm the signature.
-- **PEM only**: createCertificateRequest parses PEM text and PEM bytes; a DER request is
-  rejected with ERR_OSSL_NO_START_LINE, like the [X509Certificate](X509Certificate.md) constructor.
-- **Node.js difference**: Node.js has no certificate request API; this class and
-  [crypto.createCertificateRequest](../../module/ifs/crypto.md#createCertificateRequest) are fibjs extensions.
+  fibjs contain no extensions, so those members are undefined for them, and the generator
+  does not copy request extensions unless they are listed in `extensions`.
+- **Issuing**: generateX509Certificate signs the request with the issuer private key (which
+  may differ from the request key), copies the subject and public key, and applies the
+  explicit extensions. The result is a regular [X509Certificate](X509Certificate.md); verify it with the issuer
+  public key to confirm the signature.
+- **PEM and DER**: createCertificateRequest parses PEM text, PEM bytes and DER bytes.
+- **Notes**: this class and
+  [crypto.createCertificateRequest](../../module/ifs/crypto.md#createCertificateRequest) are extensions.
 
 Obtained from:
 - `crypto.createCertificateRequest({ key, subject, hashAlgorithm })` — create a request
   from key material;
-- `crypto.createCertificateRequest(pem)` — parse an existing PEM request from a string or a
-  [Buffer](Buffer.md).
+- `crypto.createCertificateRequest(pemOrDer)` — parse an existing PEM or DER request from a
+  string or a [Buffer](Buffer.md).
   The class is not exported as crypto.X509CertificateRequest, so the factory above is the
   only way to obtain an instance.
 
@@ -58,17 +57,17 @@ const req = crypto.createCertificateRequest({
 
 console.log(req.subject.includes('CN=example.com')); // true
 console.log(req.publicKey.type, req.publicKey.asymmetricKeyType); // public ec
-console.log(req.pem.startsWith('-----BEGIN CERTIFICATE REQUEST-----')); // true
+console.log(req.toString().startsWith('-----BEGIN CERTIFICATE REQUEST-----')); // true
 console.log(req.subjectAltName); // undefined
 console.log(req.checkPrivateKey(privateKey)); // true
 try {
     req.checkPrivateKey(publicKey);
 } catch (e) {
-    console.log(e.name, e.number); // Error 20024
+    console.log(e.name, e.number); // ERR_INVALID_STATE
 }
 
 // The PEM round-trips through the parser and the DER body matches
-const parsed = crypto.createCertificateRequest(req.pem);
+const parsed = crypto.createCertificateRequest(req.toString());
 console.log(parsed.subject === req.subject); // true
 console.log(parsed.raw.equals(req.raw)); // true
 ```
@@ -81,24 +80,31 @@ const crypto = require('crypto');
 const caKeys = crypto.generateKeyPair('ec', {
     namedCurve: 'prime256v1'
 });
-const caCert = crypto.createCertificateRequest({
-        key: caKeys.privateKey,
-        subject: {
-            C: 'CN',
-            O: 'Example',
-            CN: 'Demo CA'
-        }
-    })
-    .issue({
-        key: caKeys.privateKey,
-        issuer: {
-            C: 'CN',
-            O: 'Example',
-            CN: 'Demo CA'
+const caCert = crypto.generateX509Certificate({
+    subject: [{
+        name: 'CN',
+        value: 'Demo CA'
+    }],
+    publicKey: caKeys.publicKey,
+    serialNumber: 1n,
+    notBefore: new Date(),
+    notAfter: new Date(Date.now() + 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKeys.privateKey
+    },
+    extensions: [{
+            type: 'basicConstraints',
+            critical: true,
+            ca: true
         },
-        ca: true,
-        pathlen: 0
-    });
+        {
+            type: 'keyUsage',
+            critical: true,
+            usages: ['keyCertSign', 'crlSign']
+        },
+    ],
+});
 
 const leafKeys = crypto.generateKeyPair('ec', {
     namedCurve: 'prime256v1'
@@ -109,23 +115,32 @@ const req = crypto.createCertificateRequest({
         CN: 'shop.example.com'
     }
 });
-const cert = req.issue({
-    key: caKeys.privateKey, // the issuer key, not the request key
-    issuer: {
-        C: 'CN',
-        O: 'Example',
-        CN: 'Demo CA'
+const cert = crypto.generateX509Certificate({
+    csr: req,
+    extensions: [{
+            type: 'keyUsage',
+            critical: true,
+            usages: ['digitalSignature', 'keyEncipherment']
+        },
+        {
+            type: 'extendedKeyUsage',
+            usages: ['serverAuth']
+        },
+    ],
+    serialNumber: 2n,
+    notBefore: new Date(),
+    notAfter: new Date(Date.now() + 7 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKeys.privateKey
     },
-    days: 7,
-    keyUsage: ['digitalSignature', 'keyEncipherment'],
-    type: ['server']
+    issuer: caCert,
 });
 
 console.log(cert.subject.includes('CN=shop.example.com')); // true
 console.log(cert.issuer.includes('CN=Demo CA')); // true
 console.log(cert.ca, cert.pathlen); // false -1
 console.log(cert.keyUsage); // [ 'digitalSignature', 'keyEncipherment' ]
-console.log(cert.type); // [ 'server' ]
 console.log(cert.checkIssued(caCert)); // true
 console.log(cert.verify(caKeys.publicKey)); // true
 console.log(cert.checkPrivateKey(leafKeys.privateKey)); // true
@@ -137,7 +152,7 @@ digraph {
     node [fontname="Helvetica,sans-Serif", fontsize=10, shape="record", style="filled", fillcolor="white"];
 
     object [tooltip="object", URL="object.md", label="{object|toString()\ltoJSON()\l}"];
-    X509CertificateRequest [tooltip="X509CertificateRequest", fillcolor="lightgray", id="me", label="{X509CertificateRequest|subject\lpublicKey\lsubjectAltName\linfoAccess\lraw\lpem\l|checkPrivateKey()\lissue()\l}"];
+    X509CertificateRequest [tooltip="X509CertificateRequest", fillcolor="lightgray", id="me", label="{X509CertificateRequest|subject\lsubjectName\lversion\lsignature\lsignatureAlgorithm\lsignatureAlgorithmOid\lextensions\ltbs\lpublicKey\lsubjectAltName\linfoAccess\lraw\l|checkPrivateKey()\l}"];
 
     object -> X509CertificateRequest [dir=back];
 }
@@ -154,8 +169,90 @@ readonly String X509CertificateRequest.subject;
 
 One RDN per line in RFC 2253 form, for example `C=CN\nO=Example\nCN=example.com`, in
 the order the entries were passed to createCertificateRequest. A request created
-without a subject is valid, but reading this member then throws error 20024, so pass a
-subject when the name will be read.
+without a subject is valid and returns an empty string.
+
+--------------------------
+### subjectName
+**([Buffer](Buffer.md) raw, (String oid, String value) rdns[][]), The subject distinguished name as raw DER and decoded RDNs**
+
+```JavaScript
+readonly(Buffer raw, (String oid, String value) rdns[][]) X509CertificateRequest.subjectName;
+```
+
+The same shape as [X509Certificate](X509Certificate.md)#subjectName: `raw` is the complete DER-encoded
+Name and `rdns` groups the attributes of each relative distinguished name. A valid
+empty name has an empty `rdns` array.
+
+--------------------------
+### version
+**Integer, The PKCS#10 request version**
+
+```JavaScript
+readonly Integer X509CertificateRequest.version;
+```
+
+X.509 CSR version 1, encoded as 0 in PKCS#10 and reported as `1` here, matching
+[X509Certificate](X509Certificate.md)#version.
+
+--------------------------
+### signature
+**((String oid, [Buffer](Buffer.md) parameters) algorithm, [Buffer](Buffer.md) value), The request signature and its algorithm**
+
+```JavaScript
+readonly((String oid, Buffer parameters) algorithm, Buffer value) X509CertificateRequest.signature;
+```
+
+The same shape as [X509Certificate](X509Certificate.md)#signature: the algorithm OID, optional DER
+parameters and the signature octets. Reading this member does not verify the
+signature; use checkPrivateKey for key possession.
+
+--------------------------
+### signatureAlgorithm
+**String, The signature algorithm name reported by OpenSSL**
+
+```JavaScript
+readonly String X509CertificateRequest.signatureAlgorithm;
+```
+
+This is the long OpenSSL name for the algorithm that signed the request, for
+example `sha256WithRSAEncryption` or `ecdsa-with-SHA256`. It is undefined when
+OpenSSL does not recognize the OID; signatureAlgorithmOid is always available.
+
+--------------------------
+### signatureAlgorithmOid
+**String, The signature algorithm OID in dotted-decimal form**
+
+```JavaScript
+readonly String X509CertificateRequest.signatureAlgorithmOid;
+```
+
+The canonical dotted-decimal OID of the algorithm that signed the request, for
+example `1.2.840.113549.1.1.11` for RSA with SHA-256. Unlike signatureAlgorithm it
+does not depend on OpenSSL having a short or long name for the algorithm.
+
+--------------------------
+### extensions
+**(String oid, Boolean critical, [Buffer](Buffer.md) value), The extensions requested by the CSR**
+
+```JavaScript
+readonly(String oid, Boolean critical, Buffer value) X509CertificateRequest.extensions;
+```
+
+Each entry exposes the extension OID, its critical flag and the raw extnValue
+bytes, in the order they appear in the request. A request created by fibjs has no
+extensions, so this is an empty array.
+
+--------------------------
+### tbs
+**[Buffer](Buffer.md), The DER-encoded CertificationRequestInfo covered by the signature**
+
+```JavaScript
+readonly Buffer X509CertificateRequest.tbs;
+```
+
+Unlike raw, which contains the complete PKCS#10 request, this member contains only
+the CertificationRequestInfo: the exact bytes the signature covers. It is copied
+from the request [encoding](../../module/ifs/encoding.md), not reconstructed from decoded fields.
 
 --------------------------
 ### publicKey
@@ -166,8 +263,9 @@ readonly KeyObject X509CertificateRequest.publicKey;
 ```
 
 Returned as a public [KeyObject](KeyObject.md) (type 'public', asymmetricKeyType reports the algorithm),
-the key that issue copies into the certificate. Export it with [KeyObject.export](KeyObject.md#export), for
-example as SPKI PEM, to compare it with a certificate or hand it to another tool.
+the key that generateX509Certificate copies into the certificate when `csr` is used.
+Export it with [KeyObject.export](KeyObject.md#export), for example as SPKI PEM, to compare it with a
+certificate or hand it to another tool.
 
 --------------------------
 ### subjectAltName
@@ -180,8 +278,8 @@ readonly String X509CertificateRequest.subjectAltName;
 The same comma-separated OpenSSL text as [X509Certificate](X509Certificate.md)#subjectAltName (`DNS:name`,
 `IP Address:...`, `email:...`). Requests created by [crypto.createCertificateRequest](../../module/ifs/crypto.md#createCertificateRequest)
 never carry the extension, so this is undefined for them; a request parsed from another
-tool may expose it. issue does not copy it into the certificate, and passing a
-subjectAltName option to issue is ignored.
+tool may expose it. generateX509Certificate does not copy it unless the caller adds a
+subjectAltName extension explicitly.
 
 --------------------------
 ### infoAccess
@@ -193,7 +291,7 @@ readonly String X509CertificateRequest.infoAccess;
 
 One entry per line in the form `<method> - <location>`, the same format as
 [X509Certificate](X509Certificate.md)#infoAccess. Undefined for requests created by fibjs, which add no
-extensions, and not copied into the certificate by issue.
+extensions, and not copied into the certificate unless the caller lists it explicitly.
 
 --------------------------
 ### raw
@@ -204,20 +302,8 @@ readonly Buffer X509CertificateRequest.raw;
 ```
 
 A [Buffer](Buffer.md) with the raw PKCS#10 request, suitable for sending to a CA or storing. The
-parser accepts PEM only, so a DER request must be converted back (or the PEM kept)
-before it is parsed again.
-
---------------------------
-### pem
-**String, The PEM [encoding](../../module/ifs/encoding.md) of the request**
-
-```JavaScript
-readonly String X509CertificateRequest.pem;
-```
-
-The `-----BEGIN CERTIFICATE REQUEST-----` text, accepted back by
-[crypto.createCertificateRequest](../../module/ifs/crypto.md#createCertificateRequest). toString() returns the same text, so a request can be
-logged or written to a file directly.
+parser accepts PEM and DER; the same bytes round-trip through
+createCertificateRequest.
 
 ## Methods
         
@@ -236,7 +322,7 @@ Returns:
 
 Returns true when privateKey is the private half of the public key in the request,
 false for another private key. The argument must be a private [KeyObject](KeyObject.md): a public or
-secret [KeyObject](KeyObject.md) throws Error [20024] with the message "key must be a private
+secret [KeyObject](KeyObject.md) throws Error [ERR_INVALID_STATE] with the message "key must be a private
 [KeyObject](KeyObject.md).", and a value that is not a [KeyObject](KeyObject.md) fails the argument type check with a
 TypeError [20005] ([X509Certificate](X509Certificate.md)#checkPrivateKey raises TypeError [20004] instead).
 A CA uses this check to confirm that the applicant owns the key before issuing.
@@ -267,49 +353,9 @@ console.log(req.checkPrivateKey(other.privateKey)); // false
 try {
     req.checkPrivateKey(publicKey);
 } catch (e) {
-    console.log(e.name, e.number); // Error 20024
+    console.log(e.name, e.number); // ERR_INVALID_STATE
 }
 ```
-
---------------------------
-### issue
-**Signs the request and returns the issued certificate**
-
-```JavaScript
-X509Certificate X509CertificateRequest.issue(Object options);
-```
-
-Parameters:
-* options: Object, the issuer key and the certificate fields to apply
-
-Returns:
-* [X509Certificate](X509Certificate.md), returns the issued certificate
-
-The key entry selects the issuer private key as a private [KeyObject](KeyObject.md), a PEM string or a
-PEM [Buffer](Buffer.md); it is required, so omitting it throws TypeError [20002], and the request's
-own key is not used unless it is passed here as well. A raw DER [Buffer](Buffer.md) is not accepted
-(`Private key not recognized`); export it as PEM first. The subject and public key of
-the certificate are copied from the request; every other field comes from this [object](object.md):
-- issuer: the issuer subject as key/value pairs, for example
-  `{ C: 'CN', O: 'Example', CN: 'Demo CA' }`; when omitted the issuer name is empty
-  and reading the issued certificate's issuer throws error 20024;
-- ca: mark the certificate as a CA. Default: false;
-- pathlen: maximum number of intermediate CAs below this one, -1 for no constraint.
-  Default: -1;
-- validFrom: start of the validity window as a Date. Default: now;
-- validTo: end of the validity window as a Date; when set it wins over days;
-- days: validity length in days. Default: 100;
-- hashAlgorithm: signature digest, 'sha256' by default and 'sm3' for SM2 keys;
-- keyUsage: array built from 'digitalSignature', 'nonRepudiation', 'keyEncipherment',
-  'dataEncipherment', 'keyAgreement', 'keyCertSign', 'cRLSign' and 'encipherOnly'.
-  Default: none. 'decipherOnly' is not accepted;
-- type: Netscape type array built from 'client', 'server', 'email', 'objsign',
-  'reserved', 'sslCA', 'emailCA' and 'objCA'. Default: none.
-
-Unknown entries, such as a subjectAltName array, are ignored, so the issued certificate
-has no SAN and its extension members are undefined. An unknown name inside keyUsage or
-type throws `unknown item: <name>`, and an unknown hashAlgorithm throws
-`unknown digest algorithm: '<name>'.`
 
 --------------------------
 ### toString

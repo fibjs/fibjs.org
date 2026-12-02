@@ -26,7 +26,7 @@ Concepts:
   bytes, so the order is byte order, not the locale or numeric order of the text.
 - **One directory, one writer**: the store is a directory of LevelDB files, created when
   missing. Only one [process](../../module/ifs/process.md) may open a directory at a time - a second open fails with
-  the LevelDB lock error (number 20024) - and close releases the lock. The store is
+  the LevelDB lock error (ERR_INVALID_STATE) - and close releases the lock. The store is
   durable across [process](../../module/ifs/process.md) restarts; a write is atomic, and the default write options
   leave it in the operating system buffer until the log is flushed, so only a system
   level crash can lose recent writes.
@@ -266,11 +266,11 @@ byte-for-byte, so binary records round-trip through set and get. On a transactio
 **Stores several key/value pairs as one atomic batch**
 
 ```JavaScript
-LevelDB.mset(Object map);
+LevelDB.mset(KVMap map);
 ```
 
 Parameters:
-* map: Object, the key/value pairs to store, as property names and values
+* map: [KVMap](../../object/ifs/KVMap.md), the key/value pairs to store, as property names and values
 
 The property names of map are the keys and the property values are the values; the
 whole [object](object.md) is applied in one write batch, so either every pair is stored or none.
@@ -371,7 +371,7 @@ opt supports the following options:
 })
 ```
 
-A limit explicitly set to 0 is rejected with error 20024 ("limit must be greater
+A limit explicitly set to 0 is rejected with ERR_INVALID_STATE ("limit must be greater
 than 0"); a negative limit means no limit. from and to are [Buffer](Buffer.md)|String unions and
 a [Buffer](Buffer.md) bound is used byte-for-byte. With reverse the walk starts at from
 (included) and descends to the smallest key; to is compared only against the
@@ -428,12 +428,12 @@ the bounds and the options.
 **Enumerates the key/value pairs with enumeration options**
 
 ```JavaScript
-LevelDB.forEach(Object opt,
+LevelDB.forEach((Integer skip, Integer limit, Boolean reverse) opt,
     Function(Buffer value, Buffer key) func);
 ```
 
 Parameters:
-* opt: Object, the enumeration options, supporting skip, limit and reverse
+* opt: (Integer skip, Integer limit, Boolean reverse), the enumeration options, supporting skip, limit and reverse
 * func: Function([Buffer](Buffer.md) value, [Buffer](Buffer.md) key), the callback invoked with (value, key) as Buffers
 
 This is the (opt, func) form of forEach; see the first overload for the callback and
@@ -444,13 +444,13 @@ the options.
 
 ```JavaScript
 LevelDB.forEach(Buffer | String from,
-    Object opt,
+    (Integer skip, Integer limit, Boolean reverse) opt,
     Function(Buffer value, Buffer key) func);
 ```
 
 Parameters:
 * from: [Buffer](Buffer.md) | String, the first key to enumerate, included in the walk
-* opt: Object, the enumeration options, supporting skip, limit and reverse
+* opt: (Integer skip, Integer limit, Boolean reverse), the enumeration options, supporting skip, limit and reverse
 * func: Function([Buffer](Buffer.md) value, [Buffer](Buffer.md) key), the callback invoked with (value, key) as Buffers
 
 This is the (from, opt, func) form of forEach; see the first overload for the
@@ -479,14 +479,14 @@ and the bounds.
 ```JavaScript
 LevelDB.forEach(Buffer | String from,
     Buffer | String to,
-    Object opt,
+    (Integer skip, Integer limit, Boolean reverse) opt,
     Function(Buffer value, Buffer key) func);
 ```
 
 Parameters:
 * from: [Buffer](Buffer.md) | String, the first key to enumerate, included in the walk
 * to: [Buffer](Buffer.md) | String, the key to stop before, excluded from the walk
-* opt: Object, the enumeration options, supporting skip, limit and reverse
+* opt: (Integer skip, Integer limit, Boolean reverse), the enumeration options, supporting skip, limit and reverse
 * func: Function([Buffer](Buffer.md) value, [Buffer](Buffer.md) key), the callback invoked with (value, key) as Buffers
 
 This is the (from, to, opt, func) form of forEach; see the first overload for the

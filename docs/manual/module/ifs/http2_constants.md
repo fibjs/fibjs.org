@@ -7,8 +7,7 @@ names
 
 The [module](module.md) mirrors the constant surface of the nghttp2 library bundled with fibjs and is
 reached through the `constants` property of the [http2](http2.md) [module](module.md); it is not requireable on its
-own. The exported names and values are identical to Node.js's `http2.constants` (240
-entries, verified against Node.js v25.9.0):
+own. The [module](module.md) exports 240 [constants](constants.md):
 
 - **SETTINGS**: `NGHTTP2_SETTINGS_*` ids (header table size, push, concurrent streams,
   initial window size, frame size, header list size, CONNECT protocol) and the matching
@@ -31,7 +30,7 @@ Concepts:
 - **SETTINGS negotiation**: each peer sends a SETTINGS frame when the connection starts; the
   id selects the parameter and the `DEFAULT_SETTINGS_*` values apply until the peer sends
   its own. `http2.getDefaultSettings()` maps the same defaults to parameter names, except
-  that it reports `maxConcurrentStreams` 100, while the constant (and Node.js) use
+  that it reports `maxConcurrentStreams` 100, while the constant uses
   4294967295 for "unlimited".
 - **Error codes**: RST_STREAM and GOAWAY carry an `NGHTTP2_*` code; 0 is NO_ERROR and the
   other defined values are 1..13. They are distinct from the internal negative
@@ -62,32 +61,43 @@ const caKey = crypto.generateKeyPair('rsa', {
 const srvKey = crypto.generateKeyPair('rsa', {
     modulusLength: 2048
 });
-const ca = crypto.createCertificateRequest({
-    key: caKey.privateKey,
+const ca = crypto.generateX509Certificate({
     subject: {
         CN: 'fibjs.org'
-    }
-}).issue({
-    key: caKey.privateKey,
-    ca: true,
-    issuer: {
-        CN: 'fibjs.org'
-    }
+    },
+    publicKey: caKey.privateKey,
+    serialNumber: 1,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
+    },
+    extensions: [{
+        type: 'basicConstraints',
+        critical: true,
+        ca: true
+    }]
 });
-const crt = crypto.createCertificateRequest({
-    key: srvKey.privateKey,
-    subject: {
-        CN: 'localhost'
-    }
-}).issue({
-    key: caKey.privateKey,
-    issuer: {
-        CN: 'fibjs.org'
+const crt = crypto.generateX509Certificate({
+    csr: crypto.createCertificateRequest({
+        key: srvKey.privateKey,
+        subject: {
+            CN: 'localhost'
+        }
+    }),
+    issuer: ca,
+    serialNumber: 2,
+    notBefore: new Date(Date.now() - 1000),
+    notAfter: new Date(Date.now() + 1 * 86400000),
+    signature: {
+        digest: 'sha256',
+        key: caKey.privateKey
     }
 });
 const ctx = tls.createSecureContext({
     key: srvKey.privateKey.export(),
-    cert: crt.pem,
+    cert: crt,
     requestCert: false,
     alpnProtocols: ['h2']
 }, true);

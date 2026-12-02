@@ -11,15 +11,14 @@ Concepts:
 Content-Type headers and by helpers such as [http.fileHandler](http.md#fileHandler).
 - **Extension lookup**: getType applies [path.extname](path.md#extname) to the argument; when there is no
 extension the whole argument is used, so `getType('html')` and `getType('a.html')` return
-the same type. Built-in extensions are matched case-insensitively (`a.HTML` works), while
-[types](types.md) registered with addType are matched exactly as they were registered.
+the same type. Extensions and registered [types](types.md) are matched case-insensitively
+(`a.HTML` and a registration made as `HTML` both work).
 - **Registry**: addType writes into a [process](process.md)-wide map that is consulted before the built-in
 table, so a registration is visible to every caller and can override a built-in type. Pass
 the extension without a leading dot; an extension registered as `.foo` only matches an
 argument whose extension is literally `.foo`.
 - **Fallback**: an unknown extension returns `application/octet-stream` and an empty file
-name returns an empty string. Node.js has no core MIME [module](module.md); userland packages provide
-the same mapping.
+name returns an empty string.
 
 Import:
 
@@ -66,10 +65,9 @@ Returns:
 * String, the matching MIME type, or `application/octet-stream` when the extension is unknown
 
 The extension is taken from the last dot of the argument ([path.extname](path.md#extname)); an argument
-without a dot is treated as an extension itself. Built-in extensions are matched
-without case sensitivity; extensions registered with addType are matched exactly. An
-unknown extension returns `application/octet-stream`, and an empty name returns an
-empty string.
+without a dot is treated as an extension itself. Extensions are matched without case
+sensitivity, including those registered with addType. An unknown extension returns
+`application/octet-stream`, and an empty name returns an empty string.
 
 Example — look up a name and a bare extension:
 
@@ -93,8 +91,8 @@ Parameters:
 * ext: String, extension to register, without a leading dot
 * type: String, MIME type returned for the extension
 
-The extension is stored exactly as given and is looked up before the built-in table,
-which allows a built-in type to be overridden for the rest of the [process](process.md). Register the
-extension without a leading dot; no dot is added or removed. The registration is shared
-by all callers in the [process](process.md) and is not persisted.
+The extension is lowercased and stored in the [process](process.md)-wide [registry](registry.md), then looked up
+before the built-in table, which allows a built-in type to be overridden for the rest
+of the [process](process.md). Register the extension without a leading dot; no dot is added or
+removed. The registration is shared by all callers in the [process](process.md) and is not persisted.
 

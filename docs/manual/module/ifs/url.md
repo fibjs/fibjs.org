@@ -2,14 +2,14 @@
 The url [module](module.md) parses, formats and resolves URLs; it provides the WHATWG URL and [URLSearchParams](../../object/ifs/URLSearchParams.md) classes together with the legacy [UrlObject](../../object/ifs/UrlObject.md) API, file [path](path.md) conversion and internationalized domain name conversion
 
 The WHATWG classes are aliases of the [global](global.md) `URL` and `URLSearchParams`, and the legacy
-functions (parse, format and resolve) are kept for Node.js compatibility.
+functions (parse, format and resolve) are kept for compatibility.
 
 Concepts:
 
 - **Two APIs**: `URL` implements the WHATWG URL standard and is the recommended API;
 `parse` returns the legacy [UrlObject](../../object/ifs/UrlObject.md) with the fields protocol, slashes, auth, host, port,
-hostname, hash, search, query, pathname, [path](path.md) and href. Node.js deprecates the legacy
-functions (DEP0169) because their parsing is not standardized.
+hostname, hash, search, query, pathname, [path](path.md) and href. The legacy parsing is not
+standardized, so prefer the WHATWG classes in new code.
 - **Encoding rules**: the WHATWG parser percent-encodes characters that are invalid in the
 current component and normalizes the host (lower case, internationalized names to ASCII);
 the query serializer writes a space as `+`. The legacy formatter applies the same
@@ -149,8 +149,8 @@ documents the differences so they stay visible in `fibjs --man`:
   but protocol is missing, `[http](http.md):` is assumed, so [http.request](http.md#request)-style options can be
   formatted directly; user names and passwords are percent-encoded.
 - format(urlObject, options) serializes a [UrlObject](../../object/ifs/UrlObject.md), a URL string or a components
-  [object](../../object/ifs/object.md); `options` is accepted for Node.js compatibility (fragment, unicode, auth)
-  but is currently ignored and the full href is returned.
+  [object](../../object/ifs/object.md); `options` (fragment, unicode, auth)
+  is accepted but is currently ignored and the full href is returned.
 - format(href) parses href with the WHATWG parser and returns the normalized href; a
   relative string is normalized as an absolute [path](path.md) (`not a url` becomes
   `/not%20a%20url`) while an invalid absolute URL throws a type error.
@@ -182,7 +182,7 @@ static String url.format(UrlObject | String | Object urlObject,
 
 Parameters:
 * urlObject: [UrlObject](../../object/ifs/UrlObject.md) | String | Object, URL to format
-* options: Object, Node.js formatting options; accepted but currently ignored
+* options: Object, formatting options; accepted but currently ignored
 
 Returns:
 * String, the formatted URL string
@@ -206,7 +206,7 @@ Returns:
 
 An absolute URL is normalized component by component; a string without a scheme is
 treated as a relative reference and normalized as an absolute [path](path.md). An invalid
-absolute URL throws a type error (20024).
+absolute URL throws a type error (ERR_INVALID_STATE).
 
 --------------------------
 ### parse
@@ -221,19 +221,18 @@ static UrlObject url.parse(String url,
 Parameters:
 * url: String, URL string to parse
 * parseQueryString: Boolean, parse the query into a [URLSearchParams](../../object/ifs/URLSearchParams.md), default false
-* slashesDenoteHost: Boolean, accepted for Node.js compatibility; ignored by fibjs
+* slashesDenoteHost: Boolean, accepted but ignored
 
 Returns:
 * [UrlObject](../../object/ifs/UrlObject.md), the parsed [UrlObject](../../object/ifs/UrlObject.md)
 
-The returned [object](../../object/ifs/object.md) follows the Node.js legacy API with the fields protocol, slashes,
+The returned [object](../../object/ifs/object.md) follows the legacy API with the fields protocol, slashes,
 auth, host, port, hostname, hash, search, query, pathname, [path](path.md) and href. By default
 query is the raw query text without the leading `?`; with parseQueryString it is a
 [URLSearchParams](../../object/ifs/URLSearchParams.md) built from the query. The slashesDenoteHost argument is accepted for
 compatibility but ignored, so a protocol-relative reference such as `//host/[path](path.md)` is
 parsed with `host` as the host. Invalid percent-[encoding](encoding.md) throws `url: URI malformed`
-and an unparsable URL throws `url: Invalid URL '<input>'.` (20024). Node.js returns a
-plain [object](../../object/ifs/object.md) when parseQueryString is true and deprecates the function (DEP0169).
+and an unparsable URL throws `url: Invalid URL '<input>'.` (ERR_INVALID_STATE).
 
 Example — legacy parse with and without query parsing:
 
@@ -266,8 +265,7 @@ Returns:
 The two arguments are `from` (the base URL) and `to` (the reference); the result is
 normalized with the WHATWG algorithm. An empty base resolves the reference on its own,
 so a rooted [path](path.md) stays a [path](path.md) and a relative [path](path.md) is returned as a relative [path](path.md). An
-unparsable input throws `url: Invalid URL '<input>'.` (20024). Node.js deprecates this
-function (DEP0169).
+unparsable input throws `url: Invalid URL '<input>'.` (ERR_INVALID_STATE).
 
 Example — resolve against a file base:
 
@@ -344,6 +342,46 @@ console.log(fileURL.href); // file:///tmp/a%20b.txt
 ```
 
 --------------------------
+### urlToHttpOptions
+**Converts a URL [object](../../object/ifs/object.md) into the options [object](../../object/ifs/object.md) [http.request](http.md#request) takes**
+
+```JavaScript
+static NObject url.urlToHttpOptions(Value url);
+```
+
+Parameters:
+* url: Value, the URL [object](../../object/ifs/object.md) to convert
+
+Returns:
+* NObject, the options [object](../../object/ifs/object.md) for [http.request](http.md#request)
+
+The result carries the fields [http.request](http.md#request) reads: `protocol`, `hostname`,
+`hash`, `search`, `pathname`, `[path](path.md)` (pathname + search) and `href`, plus
+`port` and `auth` when the URL has them. `port` is a number and `auth` is
+`username:password`, both percent-decoded, so they can be handed to a
+client as they are. A URL whose port is the default of its scheme has no
+`port` field, and one without user information has no `auth`, which is the
+same omission Node.js makes.
+
+This is the conversion Node.js exposes as [url.urlToHttpOptions](url.md#urlToHttpOptions). Only a
+URL [object](../../object/ifs/object.md) is accepted: a string, a plain [object](../../object/ifs/object.md) or any other value fails
+with ERR_INVALID_ARG_TYPE, because the point of the function is to read the
+parsed components, and anything else would have to be parsed or coerced
+first. Node.js itself returns a nearly empty [object](../../object/ifs/object.md) (`{ [path](path.md): '', port: null }`)
+for a non-URL [object](../../object/ifs/object.md) rather than converting it, so the strict form loses
+nothing and reports the mistake instead of hiding it.
+
+Example — build request options from a parsed URL:
+
+```JavaScript
+const url = require('url');
+
+const options = url.urlToHttpOptions(new URL('http://u:p@a.com:8443/x?y=1#z'));
+console.log(options.protocol, options.hostname, options.port); // http: a.com 8443
+console.log(options.auth, options.path); // u:p /x?y=1
+```
+
+--------------------------
 ### domainToASCII
 **Converts an internationalized domain name to its ASCII (ACE) form**
 
@@ -359,8 +397,7 @@ Returns:
 
 The conversion applies the UTS #46 mapping of the URL parser and adds the `xn--`
 prefix to non-ASCII labels; an ASCII name is returned unchanged. Unsupported input is
-returned unchanged instead of raising an error, while Node.js returns an empty string
-for a domain that fails the conversion. Use [punycode.toASCII](punycode.md#toASCII) for the raw RFC 3492
+returned unchanged instead of raising an error. Use [punycode.toASCII](punycode.md#toASCII) for the raw RFC 3492
 conversion of a single label.
 
 Example — convert a Unicode domain:
@@ -387,7 +424,7 @@ Returns:
 
 Only labels that carry the `xn--` prefix are converted; all other labels are copied
 unchanged. The prefix [test](test.md) is case-sensitive: an upper-case `XN--` label is returned
-as is, while Node.js converts it. Invalid encoded labels are returned unchanged.
+as is. Invalid encoded labels are returned unchanged.
 
 Example — convert an ACE domain:
 

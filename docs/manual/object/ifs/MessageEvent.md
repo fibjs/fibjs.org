@@ -3,8 +3,8 @@ MessageEvent is the [object](object.md) a [MessagePort](MessagePort.md) delivers
 
 Instances are produced by `MessageChannel` ports when they receive a message, and the constructor
 `new MessageEvent('message', { data })` creates one directly for tests or synthetic events. fibjs
-implements the subset of the MDN MessageEvent that [MessagePort](MessagePort.md) uses: `data` is exposed, while
-`type`, `origin`, `lastEventId`, `source` and `ports` are not.
+implements the part of the MDN MessageEvent that messages use: `data` and `type` carry the real
+values, while `origin`, `lastEventId`, `source` and `ports` exist but hold their defaults.
 
 Concepts:
 
@@ -67,9 +67,10 @@ port1.postMessage(99);
 Notes:
 
 - The constructor `type` argument is required; `new MessageEvent()` throws
-  `TypeError [20002] Parameter not optional.` The type itself is not stored.
-- Node.js and MDN additionally expose `ports` for transferred MessagePorts, which fibjs does not
-  support, so a received message never has attached ports.
+  `TypeError [20002] Parameter not optional.` and the value is stored on the
+  instance.
+- `ports` for transferred MessagePorts is not supported, so a received message never has
+  attached ports and the property is always an empty array.
 
 ## Inheritance
 ```dot
@@ -77,7 +78,7 @@ digraph {
     node [fontname="Helvetica,sans-Serif", fontsize=10, shape="record", style="filled", fillcolor="white"];
 
     object [tooltip="object", URL="object.md", label="{object|toString()\ltoJSON()\l}"];
-    MessageEvent [tooltip="MessageEvent", fillcolor="lightgray", id="me", label="{MessageEvent|new MessageEvent()\l|data\l}"];
+    MessageEvent [tooltip="MessageEvent", fillcolor="lightgray", id="me", label="{MessageEvent|new MessageEvent()\l|type\lorigin\llastEventId\lsource\lports\ldata\l}"];
 
     object -> MessageEvent [dir=back];
 }
@@ -97,14 +98,70 @@ Parameters:
 * type: String, The type of the event
 * eventInitDict: Object, Optional event initialization dictionary containing data property
 
-`type` is mandatory, but fibjs stores only `eventInitDict.data` (default `undefined`) and
-exposes no `type` property, matching the [global](../../module/ifs/global.md) MessageEvent. The payload is kept by
-reference, not cloned; structured cloning only happens when a value travels through a
-[MessagePort](MessagePort.md). Node.js and MDN expose the full event properties and a `ports` list of
-transferred MessagePorts, which fibjs does not support.
+`type` is mandatory and is stored on the instance, as it is in the Web API.
+The payload is kept by reference, not cloned; structured cloning only happens
+when a value travels through a [MessagePort](MessagePort.md). The remaining MessageEvent fields
+(`origin`, `lastEventId`, `source`, `ports`) exist for interface compatibility
+but carry their defaults, and a `ports` list of transferred MessagePorts is not
+supported.
 
 ## Properties
         
+### type
+**String, The event type, as passed to the constructor**
+
+```JavaScript
+readonly String MessageEvent.type;
+```
+
+Returns the first constructor argument, so `new MessageEvent('message', { data })
+.type` is `'message'`. Events produced by a [MessagePort](MessagePort.md) use `'message'` as well.
+
+--------------------------
+### origin
+**String, The origin of the message emitter**
+
+```JavaScript
+readonly String MessageEvent.origin;
+```
+
+fibjs does not track an origin for port messages, so the property is always the
+empty string. The Web API fills it with the origin of the sender.
+
+--------------------------
+### lastEventId
+**String, The last event ID of the message emitter**
+
+```JavaScript
+readonly String MessageEvent.lastEventId;
+```
+
+fibjs does not send or track event IDs, so the property is always the empty
+string.
+
+--------------------------
+### source
+**Value, The message emitter**
+
+```JavaScript
+readonly Value MessageEvent.source;
+```
+
+Always `null`: fibjs delivers messages between MessagePorts, and those are not
+exposed as an event source the way a Window or [Worker](Worker.md) is on the Web.
+
+--------------------------
+### ports
+**Array, The MessagePorts transferred with the message**
+
+```JavaScript
+readonly Array MessageEvent.ports;
+```
+
+Always an empty array: fibjs does not support transferring ports inside a
+message, so a received message never carries any.
+
+--------------------------
 ### data
 **Value, The data sent by the message emitter**
 

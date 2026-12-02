@@ -110,11 +110,11 @@ Equivalent to `new URLSearchParams('')`: size 0 and toString() an empty string.
 **Creates a collection from a query string, an [object](object.md), pairs, a container or an**
 
 ```JavaScript
-new URLSearchParams(Object | Array | URLSearchParams | String | Variant init);
+new URLSearchParams(ValueMap | Array | URLSearchParams | String | Variant init);
 ```
 
 Parameters:
-* init: Object | Array | URLSearchParams | String | Variant, the initial parameters: a query string, an [object](object.md), an array of pairs, a
+* init: [ValueMap](../../object/ifs/ValueMap.md) | Array | URLSearchParams | String | Variant, the initial parameters: a query string, an [object](object.md), an array of pairs, a
 
 iterable
 
@@ -124,7 +124,7 @@ The init argument is converted as follows:
 - an [object](object.md)'s own enumerable properties become pairs in enumeration order, with the
   values converted to strings;
 - an array must contain [name, value] pairs of exactly two elements; any other element
-  throws `TypeError [20024] Failed to construct 'URLSearchParams': sequence elements must
+  throws `TypeError [ERR_INVALID_STATE] Failed to construct 'URLSearchParams': sequence elements must
   be pairs.`;
 - another URLSearchParams copies every pair into an independent collection;
 - any other iterable of pairs (a Map, a [Headers](Headers.md), a [FormData](FormData.md)) is materialized with
@@ -212,12 +212,12 @@ console.log(headers.has('content-type')); // true
 
 ```JavaScript
 Boolean URLSearchParams.has(String name,
-    Value value);
+    Value value = undefined);
 ```
 
 Parameters:
 * name: String, the parameter name to check
-* value: Value, the parameter value to match, or undefined for the name-only check
+* value: Value, the parameter value to match; omitted or undefined degrades to the name-only
 
 Returns:
 * Boolean, whether a pair with that name (and value) exists
@@ -258,12 +258,12 @@ instead of relying on the return value.
 
 ```JavaScript
 URLSearchParams.delete(String name,
-    Value value);
+    Value value = undefined);
 ```
 
 Parameters:
 * name: String, the parameter name to remove
-* value: Value, the parameter value to remove, or undefined to remove every pair of the name
+* value: Value, the parameter value to remove; omitted or undefined removes every pair of the
 
 With a value, only the pairs whose value equals the argument are removed and the other
 pairs of the name remain; the value is converted to a string like in has(). With one
@@ -392,11 +392,11 @@ of the container.
 **Appends every entry of an [object](object.md)**
 
 ```JavaScript
-URLSearchParams.append(Object map);
+URLSearchParams.append(ValueMap map);
 ```
 
 Parameters:
-* map: Object, [object](object.md) whose properties are appended
+* map: [ValueMap](../../object/ifs/ValueMap.md), [object](object.md) whose properties are appended
 
 The own enumerable properties are visited in enumeration order; a property whose value
 is an array appends every element in order, any other value appends a single entry,
@@ -472,11 +472,11 @@ console.log(params.toString()); // a=1&b=2
 **Sets every entry of an [object](object.md), replacing the existing values of each name**
 
 ```JavaScript
-URLSearchParams.set(Object map);
+URLSearchParams.set(ValueMap map);
 ```
 
 Parameters:
-* map: Object, [object](object.md) whose properties are set
+* map: [ValueMap](../../object/ifs/ValueMap.md), [object](object.md) whose properties are set
 
 The own enumerable properties are visited in enumeration order; a property whose value
 is an array sets every element in order, any other value sets a single entry. Every

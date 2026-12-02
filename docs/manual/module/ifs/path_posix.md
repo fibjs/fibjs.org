@@ -84,9 +84,9 @@ console.log(posix.format({
 
 Notes:
 
-- Node.js exposes the same rule set as require('[path](path.md)').posix; fibjs also provides the
-  require('[path](path.md)/posix') subpath form and documents the rule set as the path_posix definition.
-- fibjs adds fullpath to the rule set; see the [path](path.md) [module](module.md) for the differences from Node.js.
+- The rule set is available as require('[path](path.md)').posix and as the
+  require('[path](path.md)/posix') subpath form; it is documented as the path_posix definition.
+- The rule set adds fullpath; see the [path](path.md) [module](module.md) for the shared behaviour.
 
 ## Static Methods
         
@@ -164,11 +164,11 @@ ordinary character, so extname('a\\b.txt') is '.txt'.
 **Formats a [path](path.md) [object](../../object/ifs/object.md) into a posix [path](path.md) string, the inverse of parse**
 
 ```JavaScript
-static String path_posix.format(Object pathObject);
+static String path_posix.format((String root, String dir, String base, String ext, String name) pathObject);
 ```
 
 Parameters:
-* pathObject: Object, the [path](path.md) [object](../../object/ifs/object.md)
+* pathObject: (String root, String dir, String base, String ext, String name), the [path](path.md) [object](../../object/ifs/object.md)
 
 Returns:
 * String, the formatted [path](path.md)
@@ -273,7 +273,7 @@ Parameters:
 Returns:
 * String, the full [path](path.md)
 
-A fibjs extension, not part of Node.js. An absolute input is normalized; a relative input
+An extension of the rule set. An absolute input is normalized; a relative input
 is prefixed with [process.cwd](process.md#cwd)() and then normalized with the posix rule set. The function
 is a pure string operation, does not touch the file system and never checks existence.
 Unlike resolve, an empty string becomes the working directory plus a trailing separator.

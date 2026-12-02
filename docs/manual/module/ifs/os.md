@@ -22,8 +22,7 @@ Concepts:
 - **CPU and load shapes**: `cpus` returns one [object](../../object/ifs/object.md) per logical CPU, re-read on every
   call, with `model`, `speed` in MHz and `times` (`user`, `nice`, `sys`, `idle`, `irq`)
   in milliseconds since boot. `cpuNumbers` is the same count, cached after the first
-  call, and is a fibjs extension; Node.js has `os.availableParallelism` and
-  `os.cpus().length` for that. `loadavg` is the 1, 5 and 15 minute run-queue average,
+  call, and is an extension of the runtime. `loadavg` is the 1, 5 and 15 minute run-queue average,
   where a value of 1.0 means one runnable task on average.
 - **Memory units**: `totalmem` and `freemem` are bytes of physical memory, and `freemem`
   is the memory the operating system reports as available, so on Linux it includes
@@ -31,20 +30,20 @@ Concepts:
 - **Network interface shape**: `networkInterfaces` maps an interface name to an array of
   address records: `address`, `netmask`, `family` ('IPv4' or 'IPv6'), `mac` (lowercase
   [hex](hex.md), all zeros for the loopback interface), `internal` and, on IPv6 records,
-  `scopeid`. The Node.js-only `cidr` field is not provided.
+  `scopeid`. A `cidr` field is not provided.
 - **User information and encodings**: `userInfo` returns `uid`, `gid`, `username`,
   `homedir` and `shell`; on Windows uid/gid are -1 and shell is null, and on systems
   without a passwd entry the call throws. `options.encoding` selects the text [encoding](encoding.md) of
   the string fields, with 'buffer' returning [Buffer](../../object/ifs/Buffer.md) values and any other supported
-  [encoding](encoding.md) (such as '[base64](base64.md)') [encoding](encoding.md) the strings, matching Node.js.
-- **fibjs extensions**: `time`, `dateAdd`, `timezone`, `cpuNumbers` and `Service` are not
-  part of the Node.js os [module](module.md). `time` parses a date string and `dateAdd` shifts a date
+  [encoding](encoding.md) (such as '[base64](base64.md)') [encoding](encoding.md) the strings.
+- **Extensions**: `time`, `dateAdd`, `timezone`, `cpuNumbers` and `Service` are additions of
+  this [module](module.md). `time` parses a date string and `dateAdd` shifts a date
   by a calendar part with month-end clamping: 2000-01-31 plus one month is 2000-02-29.
   `timezone` is the local UTC offset in hundredths of an hour (UTC+8 is 800), unlike
   Date#getTimezoneOffset, which counts minutes west of UTC.
-- **Node.js gaps**: `os.availableParallelism`, `os.machine`, `os.version`, `os.devNull`
-  and `os.getPriority`/`setPriority` do not exist; use `cpus().length` when a parallelism
-  hint is needed.
+- **Not provided**: `getPriority`/`setPriority` do not exist, and there is no other
+  priority API in this release; `availableParallelism`, `machine`, `version`, `devNull`
+  and `uptime` are provided.
 
 Import:
 
@@ -123,8 +122,7 @@ Service os.Service;
 
 The property holds the [Service](../../object/ifs/Service.md) constructor itself, so `new [os.Service](os.md#Service)(name, worker)`
 creates a service that can be installed and controlled by the platform service
-manager; see the [Service](../../object/ifs/Service.md) class. This is a fibjs extension; Node.js has no service
-API.
+manager; see the [Service](../../object/ifs/Service.md) class.
 
 --------------------------
 ### constants
@@ -136,7 +134,7 @@ os_constants os.constants;
 
 It groups the platform [constants](constants.md) used by the low-level APIs: `errno` (error codes),
 `signals` (signal numbers), `priority` ([process](process.md) priorities) and `dlopen` (library
-loading flags), plus libuv's `UV_UDP_REUSEADDR`. The sub-objects mirror Node.js, while
+loading flags), plus libuv's `UV_UDP_REUSEADDR`. The sub-objects group the [constants](constants.md), while
 their entries follow the platform and the bundled libuv.
 
 ## Static Methods
@@ -152,7 +150,6 @@ Returns:
 * String, returns the hostname
 
 The value comes from the operating system and is not fully qualified on most systems.
-The Node.js method is identical.
 
 --------------------------
 ### endianness
@@ -166,7 +163,7 @@ Returns:
 * String, returns the byte order
 
 The result is 'LE' for little-endian architectures (x64, arm64) or 'BE' for
-big-endian ones, matching Node.js; it describes the build target, not the memory of a
+big-endian ones; it describes the build target, not the memory of a
 particular buffer.
 
 --------------------------
@@ -200,6 +197,107 @@ Windows version, and its format varies by system; use it for display and diagnos
 never to parse a version number.
 
 --------------------------
+### machine
+**Queries the machine hardware name of the current system**
+
+```JavaScript
+static String os.machine();
+```
+
+Returns:
+* String, returns the machine hardware name
+
+The value is the `machine` field of uname: 'x86_64', 'aarch64', 'arm64' or
+'riscv64'. It describes the running kernel, which can differ from `arch` (the
+build target of this binary) when a 32-bit binary runs on a 64-bit kernel.
+
+Example — report the kernel machine and this build's target together:
+
+```JavaScript
+const os = require('os');
+
+console.log(os.machine()); // x86_64
+console.log(os.arch()); // x64
+```
+
+--------------------------
+### version
+**Queries the operating system version string of the current system**
+
+```JavaScript
+static String os.version();
+```
+
+Returns:
+* String, returns the kernel version string
+
+The value is the `version` field of uname, the kernel build string (for example
+'#149~20.04.1-Ubuntu SMP Wed Apr 16 08:29:56 UTC 2025' on Linux); its format
+varies by system and it is meant for display and diagnostics only. `release`
+reports the kernel release, which is the version number callers usually parse.
+
+Example — report release and version separately:
+
+```JavaScript
+const os = require('os');
+
+console.log(os.release()); // 5.15.0-139-generic
+console.log(os.version()); // #149~20.04.1-Ubuntu SMP ...
+```
+
+--------------------------
+### uptime
+**Queries how long the system has been running, in seconds**
+
+```JavaScript
+static Long os.uptime();
+```
+
+Returns:
+* Long, returns the system uptime in seconds
+
+This is the *system* uptime, the same value `process.uptime` reports in fibjs; it is
+not the age of the current [process](process.md). Node.js reports the [process](process.md) age from
+`process.uptime` and the system uptime here, so a program that wants the fibjs
+behaviour should read `os.uptime` explicitly.
+
+Example — report the system uptime in whole days:
+
+```JavaScript
+const os = require('os');
+
+console.log(Math.floor(os.uptime() / 86400));
+```
+
+--------------------------
+### availableParallelism
+**Queries how many tasks the runtime may run in parallel**
+
+```JavaScript
+static Integer os.availableParallelism();
+```
+
+Returns:
+* Integer, returns the number of tasks that can run in parallel
+
+The value respects the CPU affinity mask and any cgroup quota, so inside a
+container it reports the CPU allowance rather than the machine's CPU count. Use it
+instead of `cpus().length` when sizing a worker pool.
+
+`cpuNumbers` (a fibjs extension) reports the number of logical CPUs of the machine
+and is cached after the first call, so the two can differ; `cpus().length` matches
+`cpuNumbers`.
+
+Example — size a worker pool:
+
+```JavaScript
+const os = require('os');
+
+console.log(os.availableParallelism()); // 32
+console.log(os.cpuNumbers()); // 32
+```
+
+--------------------------
 ### homedir
 **Queries the home directory of the current user**
 
@@ -212,7 +310,7 @@ Returns:
 
 The value follows $HOME on POSIX and USERPROFILE on Windows, falling back to the
 passwd entry; on iOS it is the application documents directory. The string does not
-end with a [path](path.md) separator, matching Node.js.
+end with a [path](path.md) separator.
 
 --------------------------
 ### arch
@@ -256,7 +354,7 @@ Returns:
 * Long, returns the memory value
 
 The value is the physical memory installed in the machine, not a limit of the current
-container or cgroup, matching Node.js; see `freemem` for the available part and
+container or cgroup; see `freemem` for the available part and
 [process.memoryUsage](process.md#memoryUsage) for this [process](process.md).
 
 --------------------------
@@ -271,23 +369,22 @@ Returns:
 * Long, returns the memory value
 
 The value is what the operating system reports as free (on Linux the MemAvailable
-estimate), so it includes reclaimable cache; Node.js reports the same value.
+estimate), so it includes reclaimable cache.
 
 --------------------------
 ### cpus
 **Queries the number and parameters of CPUs in the current runtime environment**
 
 ```JavaScript
-static Array os.cpus();
+static (String model, Number speed, (Number user, Number nice, Number sys, Number idle, Number irq) times) os.cpus();
 ```
 
 Returns:
-* Array, returns an array containing cpu parameters, each item corresponding to one cpu
+* (String model, Number speed, (Number user, Number nice, Number sys, Number idle, Number irq) times), returns an array containing cpu parameters, each item corresponding to one cpu
 
 One [object](../../object/ifs/object.md) per logical CPU is returned on every call, each with `model`, `speed` in
 MHz and `times`; the times are absolute counters in milliseconds since boot (`user`,
-`nice`, `sys`, `idle`, `irq`), so sample the array twice to compute a usage ratio. The
-shape matches Node.js [os.cpus](os.md#cpus)().
+`nice`, `sys`, `idle`, `irq`), so sample the array twice to compute a usage ratio.
 
 Example — summarize the first logical CPU:
 
@@ -311,8 +408,7 @@ Returns:
 * Integer, returns the number of CPUs
 
 The number of logical CPUs is counted once and then cached for the lifetime of the
-[process](process.md). This is a fibjs extension; Node.js code uses [os.cpus](os.md#cpus)().length or
-os.availableParallelism() instead.
+[process](process.md). Use `cpus().length` when a parallelism hint is needed.
 
 --------------------------
 ### tmpdir
@@ -335,20 +431,20 @@ returned [path](path.md) does not end with a separator. The directory is suitabl
 **Returns information about the currently effective user**
 
 ```JavaScript
-static Object os.userInfo(Object options = {});
+static (Integer uid, Integer gid, String | Buffer username, String | Buffer homedir, Variant shell) os.userInfo(Object options = {});
 ```
 
 Parameters:
 * options: Object, character [encoding](encoding.md) used to interpret the result strings; 'buffer' returns Buffers
 
 Returns:
-* Object, information about the currently effective user
+* (Integer uid, Integer gid, String|[Buffer](../../object/ifs/Buffer.md) username, String|[Buffer](../../object/ifs/Buffer.md) homedir, Variant shell), information about the currently effective user
 
 The [object](../../object/ifs/object.md) has `uid` and `gid` numbers plus `username`, `homedir` and `shell`
 strings; on Windows uid/gid are -1 and shell is null, and on systems without a passwd
 entry the call throws. `encoding` selects the text encoding of the string fields:
 'buffer' returns [Buffer](../../object/ifs/Buffer.md) values and any other supported [encoding](encoding.md) (such as '[base64](base64.md)')
-encodes them, as in Node.js.
+encodes them, as in the [encoding](encoding.md) options below.
 
 Example — print the effective user:
 
@@ -365,16 +461,16 @@ console.log(user.homedir, user.shell); // shell is null on Windows
 **Queries the network information of the current runtime environment**
 
 ```JavaScript
-static Object os.networkInterfaces();
+static ValueMap os.networkInterfaces();
 ```
 
 Returns:
-* Object, returns the network interface information
+* [ValueMap](../../object/ifs/ValueMap.md), returns the network interface information
 
 The result maps every interface name to its address records; see the [module](module.md) Concepts
 for the fields. Interfaces with several addresses (IPv4 and IPv6, or several aliases)
-contribute one record each, grouped in the order the kernel reports them. The
-Node.js-only `cidr` field is not provided.
+contribute one record each, grouped in the order the kernel reports them.
+A `cidr` field is not provided.
 
 Example — list the addresses of every interface:
 
@@ -399,8 +495,7 @@ Returns:
 * String, returns the platform name
 
 Possible results are 'linux', 'win32', 'darwin', 'freebsd', 'android' and 'ios'; the
-value is fixed at build time and matches `process.platform`. Node.js uses the same
-names for these platforms.
+value is fixed at build time and matches `process.platform`.
 
 --------------------------
 ### time
@@ -468,6 +563,28 @@ console.log(february.getFullYear(), february.getMonth() + 1, february.getDate())
 
 ## Static Properties
         
+### devNull
+**String, Queries the [path](path.md) of the null device of the current system**
+
+```JavaScript
+static readonly String os.devNull;
+```
+
+The value is '/dev/null' on POSIX systems and '\\\\?\\nul' on Windows; writing to it
+discards the data and reading from it reports end of file.
+
+Example — discard a stream through the platform null device:
+
+```JavaScript
+const os = require('os');
+const fs = require('fs');
+
+const fd = fs.openSync(os.devNull, 'w');
+fs.writeSync(fd, 'discarded');
+fs.closeSync(fd);
+```
+
+--------------------------
 ### timezone
 **Integer, Queries the current time zone of the runtime environment**
 
@@ -476,8 +593,7 @@ static readonly Integer os.timezone;
 ```
 
 The value is the local offset from UTC in hundredths of an hour: UTC+8 reports 800
-and UTC-5 reports -500. It is a fibjs extension: Node.js exposes nothing similar on
-os, and Date#getTimezoneOffset reports minutes west of UTC instead (-480 for UTC+8).
+and UTC-5 reports -500. It is an extension; Date#getTimezoneOffset reports minutes west of UTC instead (-480 for UTC+8).
 
 --------------------------
 ### EOL
@@ -487,6 +603,6 @@ os, and Date#getTimezoneOffset reports minutes west of UTC instead (-480 for UTC
 static readonly String os.EOL;
 ```
 
-The value is '\n' on POSIX systems and '\r\n' on Windows, matching Node.js; use it for
+The value is '\n' on POSIX systems and '\r\n' on Windows; use it for
 text files and protocols that require the platform separator.
 

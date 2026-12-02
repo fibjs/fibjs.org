@@ -28,7 +28,7 @@ Concepts:
 - **View semantics**: the key is not created by obtaining the view, and a missing key is
   not an error - len returns 0, range returns an empty array and score returns null.
   Writing members create the key when it is missing, and a key holding another type fails
-  with the server error (number 20024).
+  with the server error (ERR_INVALID_STATE).
 
 Obtained from:
 - `rdb.getSortedSet(key)` — the only factory, where rdb is the [Redis](Redis.md) [object](object.md) returned by
@@ -115,11 +115,11 @@ digraph {
 **Adds members with their scores, or updates the scores of members present**
 
 ```JavaScript
-Integer RedisSortedSet.add(Object sms);
+Integer RedisSortedSet.add(StringMap sms);
 ```
 
 Parameters:
-* sms: Object, the member/score pairs to add, as property names and values
+* sms: [StringMap](../../object/ifs/StringMap.md), the member/score pairs to add, as property names and values
 
 Returns:
 * Integer, the number of new members added, updated members excluded
@@ -295,7 +295,7 @@ is truncated) - the scores themselves may be fractional. A missing key counts 0.
 **Returns the members in the given range, from the lowest score up**
 
 ```JavaScript
-NArray RedisSortedSet.range(Integer start,
+Buffer RedisSortedSet.range(Integer start,
     Integer stop,
     Boolean withScores = false);
 ```
@@ -306,7 +306,7 @@ Parameters:
 * withScores: Boolean, whether to interleave each member with its score
 
 Returns:
-* NArray, the array of Buffers in ascending score order
+* [Buffer](Buffer.md), the array of Buffers in ascending score order
 
 ZRANGE. start and stop are inclusive indexes into the ascending order (rank 0 is the
 lowest score); a negative index counts from the end, so range(0, -1) returns every
@@ -337,7 +337,7 @@ rdb.close();
 **Returns the members in the given range, from the highest score down**
 
 ```JavaScript
-NArray RedisSortedSet.rangeRev(Integer start,
+Buffer RedisSortedSet.rangeRev(Integer start,
     Integer stop,
     Boolean withScores = false);
 ```
@@ -348,7 +348,7 @@ Parameters:
 * withScores: Boolean, whether to interleave each member with its score
 
 Returns:
-* NArray, the array of Buffers in descending score order
+* [Buffer](Buffer.md), the array of Buffers in descending score order
 
 ZREVRANGE. This is range with the descending score order: start 0 is the member with
 the highest score, and withScores interleaves member and score the same way. A

@@ -166,7 +166,7 @@ Parameters:
 
 Sends `USE <dbName>` to the server, with the name escaped as a string literal. It is
 useful on MySQL to switch the current schema; [SQLite](SQLite.md) has one database per file and
-rejects the statement with error number 20024 (the [SQLite](SQLite.md) message mentions a USE
+rejects the statement with ERR_INVALID_STATE (the [SQLite](SQLite.md) message mentions a USE
 syntax error).
 
 --------------------------
@@ -249,7 +249,7 @@ Parameters:
 
 Without an argument the current transaction is committed with `COMMIT`; with `point`
 the named savepoint is released through `RELEASE SAVEPOINT point`. Committing
-without an active transaction reports error number 20024.
+without an active transaction reports ERR_INVALID_STATE.
 
 --------------------------
 ### rollback
@@ -267,52 +267,56 @@ Without an argument the current transaction is rolled back with `ROLLBACK`; with
 `ROLLBACK TO` keeps the savepoint on the stack and the surrounding transaction open:
 release it with commit(point) or finish the transaction with a plain
 commit/rollback. Rolling back without an active transaction reports error number
-20024.
+ERR_INVALID_STATE.
 
 --------------------------
 ### trans
-**Enters a transaction to execute a function, and commits or rolls back depending on the function result**
+**Enters a transaction, executes a function and returns its result**
 
 ```JavaScript
-Boolean MySQL.trans(Function(DbConnection conn) => Value func);
+Variant MySQL.trans(Function(DbConnection conn) => Value func,
+    Object options = {});
 ```
 
 Parameters:
 * func: Function([DbConnection](DbConnection.md) conn) => Value, the function to execute in a transaction
+* options: Object, transaction options; `behavior` selects the [SQLite](SQLite.md) BEGIN mode
 
 Returns:
-* Boolean, returns whether the transaction was committed: returns true on a normal commit, false on rollback, and throws if the transaction fails
+* Variant, returns the callback result after a successful commit
 
-The function is called with the connection as both its argument and its `this`, and
-its outcome decides the transaction:
-- a return value other than false, including no return at all, commits;
-- returning false rolls back and makes trans return false;
-- throwing rolls back and rethrows the error to the caller.
+The function is called with the connection as both its argument and its `this`.
+A normal return commits the transaction and `trans` returns the callback result
+unchanged, including `undefined` and `false`. Throwing rolls the transaction back
+and rethrows the error; there is no return-value-based rollback.
+
+`options.behavior` selects the [SQLite](SQLite.md) transaction mode: `"deferred"`,
+`"immediate"` or `"exclusive"`. The option is validated on every engine but only
+[SQLite](SQLite.md) uses it; other engines start a normal transaction. Without the option the
+engine default is used ([SQLite](SQLite.md) keeps `BEGIN IMMEDIATE` for compatibility).
 
 Inside an existing transaction call the two-argument form with a savepoint name: a
 nested trans without a name issues a second BEGIN and fails on engines that reject
 nested transactions.
 
-Example — commit, explicit rollback and rollback on throw:
+Example — return a value and roll back on throw:
 
 ```JavaScript
 const db = require('db');
 const conn = db.openSQLite(':memory:');
 conn.execute('CREATE TABLE log (msg TEXT)');
 
-console.log(conn.trans((c) => {
+const result = conn.trans((c) => {
     c.execute('INSERT INTO log (msg) VALUES (?)', 'kept');
-    return true;
-})); // true
-
-console.log(conn.trans((c) => {
-    c.execute('INSERT INTO log (msg) VALUES (?)', 'discarded');
-    return false;
-})); // false
+    return {
+        inserted: 1
+    };
+});
+console.log(result.inserted); // 1
 
 try {
     conn.trans((c) => {
-        c.execute('INSERT INTO log (msg) VALUES (?)', 'thrown');
+        c.execute('INSERT INTO log (msg) VALUES (?)', 'discarded');
         throw new Error('stop');
     });
 } catch (err) {
@@ -324,26 +328,29 @@ conn.close();
 ```
 
 --------------------------
-**Enters a transaction to execute a function, and commits or rolls back depending on the function result**
+**Enters a savepoint, executes a function and returns its result**
 
 ```JavaScript
-Boolean MySQL.trans(String point,
-    Function(DbConnection conn) => Value func);
+Variant MySQL.trans(String point,
+    Function(DbConnection conn) => Value func,
+    Object options = {});
 ```
 
 Parameters:
 * point: String, the transaction name
 * func: Function([DbConnection](DbConnection.md) conn) => Value, the function to execute in a transaction
+* options: Object, transaction options
 
 Returns:
-* Boolean, returns whether the transaction was committed: returns true on a normal commit, false on rollback, and throws if the transaction fails
+* Variant, returns the callback result after a successful commit
 
 Same outcome rules as the one-argument form, with `point` naming the savepoint that
 wraps the call: begin(point) creates `SAVEPOINT point`, commit(point) releases it and
-a false return or a throw rolls back with `ROLLBACK TO point`. Because the rollback
-does not release the savepoint, the surrounding transaction stays open; call it from
-inside an outer transaction (or trans() with no name) and let the outer call finish,
-otherwise the connection remains inside a transaction.
+a throw rolls back with `ROLLBACK TO point`. Because the rollback does not release
+the savepoint, the surrounding transaction stays open; call it from inside an outer
+transaction (or trans() with no name) and let the outer call finish, otherwise the
+connection remains inside a transaction. `options.behavior` is ignored for a
+savepoint.
 
 --------------------------
 ### execute
@@ -365,7 +372,7 @@ properties carry the changed row count and the generated key (mssql does not pro
 `insertId`). A string containing several statements returns an array with one result
 set per statement. This one-argument form does not interpolate values; to pass
 parameters use execute(sql, ...args), prepare or format. Engine errors are reported
-with number 20024, calls on a closed connection with 20009 and a busy cursor with
+with ERR_INVALID_STATE, calls on a closed connection with 20009 and a busy cursor with
 20028.
 
 Example — run a query and inspect an update result:
@@ -455,7 +462,7 @@ Returns:
 * [Statement](Statement.md), returns the prepared statement [object](object.md)
 
 Only one statement is accepted: a multi-statement string fails with error number
-20004 and an empty string with 20024. [SQLite](SQLite.md) compiles the statement immediately, so
+20004 and an empty string with ERR_INVALID_STATE. [SQLite](SQLite.md) compiles the statement immediately, so
 syntax errors and missing tables surface here; MySQL and ODBC defer compilation to
 the first execution. The call fails with 20028 while another cursor is open on the
 connection and with 20009 when the connection is closed. The returned [Statement](Statement.md)

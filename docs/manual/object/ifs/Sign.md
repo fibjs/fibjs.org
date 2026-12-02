@@ -19,7 +19,7 @@ Concepts:
 - **Key material**: sign() accepts a [KeyObject](KeyObject.md), a PEM/DER string or [Buffer](Buffer.md), or an
   options [object](object.md) carrying the key plus the scheme options {key, format, type,
   passphrase, dsaEncoding, padding, saltLength}. Anything that is not a [KeyObject](KeyObject.md)
-  is passed to [crypto.createPrivateKey](../../module/ifs/crypto.md#createPrivateKey), exactly as in Node.js.
+  is passed to [crypto.createPrivateKey](../../module/ifs/crypto.md#createPrivateKey).
 - **One signature per [object](object.md)**: sign() is terminal, because the [object](object.md) already
   finalized its digest. Do not reuse it; create a new Sign for each signature. With
   RSA PKCS#1 the signature is deterministic, so the same key, data and algorithm
@@ -141,19 +141,19 @@ data may be a [Buffer](Buffer.md) or a string decoded with codec (default "utf8"
 ignores codec. Returns the Sign [object](object.md), so calls can be chained, and it may be
 called any number of times before sign(). An unknown codec throws "[encoding](../../module/ifs/encoding.md):
 Unknown charset". Calling update() after sign() is not supported; discard the
-[object](object.md) and create a new Sign instead, as Node.js requires.
+[object](object.md) and create a new Sign instead.
 
 --------------------------
 ### sign
 **Computes the signature of all the data passed in**
 
 ```JavaScript
-Value Sign.sign(Buffer | KeyObject | Object | String privateKey,
+Value Sign.sign((required KeyObject | Buffer | String | NObject key, String format, String type, String | Buffer passphrase, String encoding, String namedCurve, Boolean toX25519, String dsaEncoding, Integer padding, Integer saltLength) privateKey,
     String encoding = "buffer");
 ```
 
 Parameters:
-* privateKey: [Buffer](Buffer.md) | [KeyObject](KeyObject.md) | Object | String, the private key used for signing
+* privateKey: (required [KeyObject](KeyObject.md)|[Buffer](Buffer.md)|String|NObject key, String format, String type, String|[Buffer](Buffer.md) passphrase, String [encoding](../../module/ifs/encoding.md), String namedCurve, Boolean toX25519, String dsaEncoding, Integer padding, Integer saltLength), the private key used for signing
 * encoding: String, the [encoding](../../module/ifs/encoding.md) of the return value
 
 Returns:
@@ -176,7 +176,7 @@ following signing parameters are also supported in that [object](object.md):
   RSA_PSS_SALTLEN_MAX_SIGN (default) sets it to the maximum allowed value
 
 The call finalizes the [object](object.md): a second sign() fails with an OpenSSL error
-(Node.js throws ERR_CRYPTO_INVALID_STATE). A secret key or a key without private
+(the OpenSSL error is propagated). A secret key or a key without private
 material throws "Sign: invalid key type, expected a private key"; an
 Ed25519/Ed448 key throws "One-shot signature algorithms do not support sign".
 With [encoding](../../module/ifs/encoding.md) "buffer" (default) a [Buffer](Buffer.md) is returned, otherwise a string; an
@@ -207,6 +207,23 @@ const valid = crypto.createVerify('SHA256').update('data')
     }, signature);
 console.log(valid); // true
 ```
+
+--------------------------
+**Signs the data with a key given as raw key material**
+
+```JavaScript
+Value Sign.sign(Buffer | KeyObject | String privateKey,
+    String encoding = "buffer");
+```
+
+Parameters:
+* privateKey: [Buffer](Buffer.md) | [KeyObject](KeyObject.md) | String, the private key
+* encoding: String, the [encoding](../../module/ifs/encoding.md) of the return value
+
+Returns:
+* Value, returns the signature value
+
+The key is used directly and the signature [encoding](../../module/ifs/encoding.md) defaults to DER.
 
 --------------------------
 ### toString

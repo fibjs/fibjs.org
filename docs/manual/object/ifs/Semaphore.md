@@ -28,7 +28,7 @@ initialized to 0 for producer/consumer handoff; post from a timer or another fib
 wake a parked waiter.
 - **Related primitives**: [Lock](Lock.md) gives mutual exclusion, [Condition](Condition.md) waits for a state,
 [Event](Event.md) releases a group of fibers at once, and only Semaphore counts permits.
-- **Node.js**: there is no semaphore in Node.js. The closest shapes are
+- **Notes**: the closest shapes elsewhere are
 `Atomics.wait`/`Atomics.notify` between workers and the browser Web Locks API, both
 unrelated to fibers.
 

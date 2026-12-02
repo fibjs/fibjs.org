@@ -1,8 +1,7 @@
 # Object TcpServer
 A fiber-per-connection TCP server: it binds an address and hands every accepted connection to a handler, one [Socket](Socket.md) and one fiber per client
 
-TcpServer is the server side of the [net](../../module/ifs/net.md) [module](../../module/ifs/module.md) and the fibjs counterpart of the Node.js
-net.Server. A handler is a function (or [Handler](Handler.md) [object](object.md)) called with each accepted [Socket](Socket.md); it runs
+TcpServer is the server side of the [net](../../module/ifs/net.md) [module](../../module/ifs/module.md). A handler is a function (or [Handler](Handler.md) [object](object.md)) called with each accepted [Socket](Socket.md); it runs
 in its own fiber, so it can read, [process](../../module/ifs/process.md) and answer the client sequentially while other
 connections are served in parallel. The typical shapes are:
 
@@ -29,16 +28,13 @@ Concepts:
   runs.
 - **Address information**: address() returns { address, family, port }; with listen(0) it reports
   the OS-assigned port. For a unix socket the address is the [path](../../module/ifs/path.md) while family/port are
-  placeholders (see address). address() throws before the server is bound; Node.js returns null
-  instead and returns the [path](../../module/ifs/path.md) string for pipe servers.
+  placeholders (see address). address() throws before the server is bound.
 - **Events**: 'listening' after start()/listen(), 'connection' with the accepted [Socket](Socket.md) before
   the handler is invoked, 'error' with a plain message string for accept errors and 'close' on
-  stop()/close(). Node.js passes an Error to 'error' and delays 'close' until all connections
-  have ended, while fibjs emits 'close' immediately.
-- **Node.js differences**: there is no net.Server class ([net.createServer](../../module/ifs/net.md#createServer) returns a TcpServer);
-  the fibjs constructor can bind while Node.js always requires listen(); the options [object](object.md) of
-  the constructor is a bind specification ({address, port}), not the socket options of Node.js;
-  and fibjs has no maxConnections/getConnections/ref/unref.
+  stop()/close(); 'close' is emitted immediately, even when connections are still open.
+- **Limits**: there is no net.Server class ([net.createServer](../../module/ifs/net.md#createServer) returns a TcpServer); the
+  constructor can bind the port itself; the options [object](object.md) of the constructor is a bind
+  specification ({address, port}); and there is no maxConnections/getConnections/ref/unref.
 
 Obtained from:
 - `net.createServer(options, listener)` / `net.createServer(listener)` — the factory form;
@@ -117,12 +113,12 @@ digraph {
 
 ```JavaScript
 new TcpServer(Integer port,
-    Function(Socket socket) => Value listener);
+    Function(Socket socket) => void listener);
 ```
 
 Parameters:
 * port: Integer, specifies the tcp server listening port
-* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Socket](Socket.md) socket) => Value | Object | String, the connection handler
+* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Socket](Socket.md) socket) => void, the connection handler
 
 listener may be given in any of these forms:
 - a [Handler](Handler.md) [object](object.md), invoked as it is;
@@ -143,13 +139,13 @@ An exception thrown by the handler is logged and the connection is closed.
 ```JavaScript
 new TcpServer(String addr,
     Integer port,
-    Function(Socket socket) => Value listener);
+    Function(Socket socket) => void listener);
 ```
 
 Parameters:
 * addr: String, specifies the tcp server listening address; "" means listening on all local addresses
 * port: Integer, specifies the tcp server listening port
-* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Socket](Socket.md) socket) => Value | Object | String, the connection handler
+* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Socket](Socket.md) socket) => void, the connection handler
 
 addr is an IP literal; '' means listening on all local addresses and '::' all IPv6 addresses.
 port may be 0 for an OS-assigned port. A unix socket or Windows pipe [path](../../module/ifs/path.md) is also accepted and
@@ -160,13 +156,13 @@ begins accepting after the constructor has bound and listened.
 **TcpServer constructor, binds from an options [object](object.md)**
 
 ```JavaScript
-new TcpServer(Object options,
-    Function(Socket socket) => Value listener);
+new TcpServer((String address, Integer port) options,
+    Function(Socket socket) => void listener);
 ```
 
 Parameters:
-* options: Object, server options
-* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Socket](Socket.md) socket) => Value | Object | String, the connection handler
+* options: (String address, Integer port), server options
+* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Socket](Socket.md) socket) => void, the connection handler
 
 options supports:
 
@@ -180,8 +176,7 @@ options supports:
 
 With both properties the server binds address:port immediately; with address only it binds
 that address with an OS-assigned port (or a unix [path](../../module/ifs/path.md) when the address is not an IP literal);
-with neither it only stores the handler and listen() must be called. These are bind options,
-not the socket options of Node.js [net.createServer](../../module/ifs/net.md#createServer). The listener forms are described on the
+with neither it only stores the handler and listen() must be called. These are bind options. The listener forms are described on the
 port-only overload.
 
 --------------------------
@@ -189,27 +184,27 @@ port-only overload.
 
 ```JavaScript
 new TcpServer(String addr,
-    Function(Socket socket) => Value listener);
+    Function(Socket socket) => void listener);
 ```
 
 Parameters:
 * addr: String, specifies the unix socket or Windows pipe server listening address
-* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Socket](Socket.md) socket) => Value | Object | String, the connection handler
+* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Socket](Socket.md) socket) => void, the connection handler
 
 addr is the [path](../../module/ifs/path.md) to bind, for example '/tmp/app.sock' or '\\.\pipe\app' (watch the string
 escapes). An all-digit string is treated as a TCP port instead, so
 new [net.TcpServer](../../module/ifs/net.md#TcpServer)('8080', handler) listens on port 8080. The [path](../../module/ifs/path.md) is bound during construction
-and start() begins accepting. Node.js uses server.listen([path](../../module/ifs/path.md)) for the same purpose.
+and start() begins accepting.
 
 --------------------------
 **TcpServer constructor, does not bind a port, listen() must be called to start**
 
 ```JavaScript
-new TcpServer(Function(Socket socket) => Value listener);
+new TcpServer(Function(Socket socket) => void listener);
 ```
 
 Parameters:
-* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | Function([Socket](Socket.md) socket) => Value | Object | String, the connection handler
+* listener: [Handler](Handler.md) | [Handler](Handler.md)[] | [HandlerMap](../../object/ifs/HandlerMap.md) | String | Function([Socket](Socket.md) socket) => void, the connection handler
 
 The fully deferred form: only the handler is stored. Call listen(port[, addr[, backlog]]) or
 bind through another constructor later; address() and socket throw until the server is bound.
@@ -374,7 +369,6 @@ readonly Socket TcpServer.socket;
 The underlying listening [Socket](Socket.md) exposes the bound family/localAddress/localPort; it is useful
 for diagnostics, but do not call accept on it because the server owns the accept loop. It
 throws when the server was created by the handler-only constructor and is not bound yet.
-Node.js hides the listening handle.
 
 --------------------------
 ### timeout
@@ -407,8 +401,11 @@ the accepted forms). The getter returns the last assigned [object](object.md).
 **Starts the current server**
 
 ```JavaScript
-TcpServer.start();
+TcpServer TcpServer.start();
 ```
+
+Returns:
+* TcpServer, returns the current server [object](object.md)
 
 Begins the accept loop and emits 'listening'. The server must already be bound: the
 constructors with a port/address bind in the constructor while the handler-only form needs
@@ -420,7 +417,7 @@ error. Each accepted client is passed to the 'connection' listeners and then to 
 **Binds the address and port and starts listening for connections**
 
 ```JavaScript
-TcpServer.listen(Integer port,
+TcpServer TcpServer.listen(Integer port,
     String addr = "",
     Integer backlog = -1) async;
 ```
@@ -430,33 +427,41 @@ Parameters:
 * addr: String, specifies the TCP server listening address; "" means listening on all local addresses
 * backlog: Integer, specifies the maximum length of the connection queue, -1 means using the system default
 
+Returns:
+* TcpServer, returns the current server [object](object.md)
+
  Binds and starts the accept loop in one call, emitting 'listening'. Port 0 asks the operating
  system for an ephemeral port, read it from address(). backlog -1 passes the system default to
  the operating system. A second listen on the same server throws ERR_SERVER_ALREADY_LISTEN,
- and a failed bind (for example EADDRINUSE) carries syscall 'listen' like Node.js.
+ and a failed bind (for example EADDRINUSE) carries syscall 'listen'.
 
 --------------------------
 ### stop
 **Closes the socket and aborts the running server**
 
 ```JavaScript
-TcpServer.stop() async;
+TcpServer TcpServer.stop() async;
 ```
+
+Returns:
+* TcpServer, returns the current server [object](object.md)
 
 Closes the listening socket and emits 'close' immediately; the accepted connections are not
 closed and keep running in their handler fibers (the handler owns them). Stopping a server
-that was never bound is a no-op. Node.js server.close() instead waits for the active
-connections to end before emitting 'close'.
+that was never bound is a no-op.
 
 --------------------------
 ### close
 **Closes the socket and aborts the running server; an alias of stop()**
 
 ```JavaScript
-TcpServer.close() async;
+TcpServer TcpServer.close() async;
 ```
 
-Identical to stop(), provided for the Node.js naming; both are awaitable.
+Returns:
+* TcpServer, returns the current server [object](object.md)
+
+Identical to stop(); both are awaitable.
 
 --------------------------
 ### address
@@ -472,8 +477,7 @@ Returns:
 The result has the shape { address, family, port }, where family is 'IPv4' or 'IPv6' and port
 is the real port after listen(0). For a unix socket or Windows pipe the address is the bound
 [path](../../module/ifs/path.md) while family/port are placeholders ('IPv4'/0). The method throws before the server is
-bound (number 20009); Node.js returns null instead and returns the [path](../../module/ifs/path.md) string for pipe
-servers.
+bound (number 20009).
 
 Example — discovering the port assigned to listen(0):
 
@@ -514,11 +518,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object TcpServer.on(Object map);
+Object TcpServer.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -558,22 +562,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object TcpServer.addListener(Object map);
+Object TcpServer.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -658,11 +662,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object TcpServer.prependListener(Object map);
+Object TcpServer.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -695,11 +699,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object TcpServer.once(Object map);
+Object TcpServer.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -730,11 +734,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object TcpServer.prependOnceListener(Object map);
+Object TcpServer.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -796,11 +800,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object TcpServer.off(Object map);
+Object TcpServer.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -825,7 +829,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -840,22 +844,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object TcpServer.removeListener(Object map);
+Object TcpServer.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -909,8 +913,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -932,32 +935,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-TcpServer.setMaxListeners(Integer n);
+EventEmitter TcpServer.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer TcpServer.getMaxListeners();
+Integer TcpServer.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -1069,7 +1097,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit
@@ -1155,8 +1183,7 @@ event TcpServer.listening();
 ```
 
 Emitted synchronously by start()/listen(), after the socket is listening and before the first
-accept; observe it with on('listening') or the onlistening shorthand. Node.js emits
-'listening' asynchronously once the bind completes.
+accept; observe it with on('listening') or the onlistening shorthand.
 
 --------------------------
 ### connection
@@ -1170,8 +1197,7 @@ Parameters:
 * socket: [Socket](Socket.md), the newly established [Socket](Socket.md) connection [object](object.md)
 
 Emitted before the handler is invoked for the same [Socket](Socket.md), on the accepting fiber; a long
-listener delays further accepts, so offload work to the handler or to a new fiber. Node.js
-emits 'connection' with its socket in the same way.
+listener delays further accepts, so offload work to the handler or to a new fiber.
 
 --------------------------
 ### error
@@ -1184,8 +1210,7 @@ event TcpServer.error(String msg);
 Parameters:
 * msg: String, the error message
 
-Emitted for accept-loop failures with a plain message string, not with an Error [object](object.md) as in
-Node.js. An exception thrown by the handler does not emit this event: it is logged and the
+Emitted for accept-loop failures with a plain message string, not with an Error [object](object.md). An exception thrown by the handler does not emit this event: it is logged and the
 connection is closed.
 
 --------------------------
@@ -1197,6 +1222,5 @@ event TcpServer.close();
 ```
 
 Emitted by stop()/close() immediately after the listening socket is closed, even when
-connections are still open. Node.js emits 'close' only after the server has stopped
-accepting and all connections have ended.
+connections are still open.
 

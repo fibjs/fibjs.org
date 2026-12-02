@@ -10,17 +10,14 @@ constructors convert the argument to the concrete class of the given form,
 and every instance belongs to one of those classes.
 
 Concepts:
-- **One stage or the whole pipeline**: invoke processes the message once and
-  returns the next handler to run, or null when the processing ends.
-  [mq.invoke](../../module/ifs/mq.md#invoke)(...) is the loop on top of it: it calls invoke repeatedly, feeding
-  each returned handler back, until null comes back. Use [mq.invoke](../../module/ifs/mq.md#invoke) to run a
-  pipeline and invoke to place a single step.
-- **Returning a handler from a function**: a JavaScript handler function may
-  return another handler, a handling function, an array (a new [Chain](Chain.md)) or a
-  routing map (a new [Routing](Routing.md)) to continue the processing, and may return
-  nothing to finish its stage. Any other returned value is an error, so write
-  braces when the last expression is not a handler — res.write returns a drain
-  flag, not a handler.
+- **One stage or the whole pipeline**: invoke processes the message once.
+  Native handlers such as [Routing](Routing.md) and [Chain](Chain.md) may return the next handler to
+  run; [mq.invoke](../../module/ifs/mq.md#invoke)(...) is the loop on top of it that feeds each returned
+  handler back until null comes back. Use [mq.invoke](../../module/ifs/mq.md#invoke) to run a pipeline and
+  invoke to place a single step.
+- **Function handlers**: a JavaScript handler function consumes the message;
+  its return value is ignored. Compose with [Chain](Chain.md)/[Routing](Routing.md) when another stage
+  is needed, and end the message (msg.end()/res.end()) to stop a chain.
 - **isRouting**: tells whether the handler matches messages by itself.
   [Routing](Routing.md), [HttpRepeater](HttpRepeater.md) and file handlers do; a plain function and a [Chain](Chain.md) of
   plain functions do not. [Routing.append](Routing.md#append) uses it to decide whether the
@@ -68,21 +65,19 @@ req.response.body.rewind();
 console.log(req.response.body.readAll().toString()); // handled /
 ```
 
-Example 3 — invoke runs one stage and returns the next handler:
+Example 3 — invoke runs one stage for a function handler:
 
 ```JavaScript
 const mq = require('mq');
 
 const step = new mq.Handler((v) => {
-    console.log('first stage: ' + v.value);
-    return new mq.Handler((v) => console.log('second stage: ' + v.value));
+    console.log('stage: ' + v.value);
 });
 
 const msg = new mq.Message();
 msg.value = 'x';
 
-const next = step.invoke(msg);
-next.invoke(msg);
+console.log(step.invoke(msg)); // null
 ```
 
 ## Inheritance
@@ -129,11 +124,11 @@ routing map [object](object.md), or a [path](../../module/ifs/path.md)/address s
 **Creates a message handler routing [object](object.md)**
 
 ```JavaScript
-new Handler(Object map);
+new Handler(HandlerMap map);
 ```
 
 Parameters:
-* map: Object, initialization routing parameters
+* map: [HandlerMap](../../object/ifs/HandlerMap.md), initialization routing parameters
 
 The keys of map are match patterns and the values are handlers; the result
 is a [Routing](Routing.md) built with the same constructor, so `new Handler(map)` and
@@ -145,18 +140,18 @@ forms accepted as values are the usual ones (see [Routing](Routing.md)).
 **Creates a JavaScript message handler**
 
 ```JavaScript
-new Handler(Function(Value req, ...params) => Value hdlr);
+new Handler(Function(Value req, ...params) => void hdlr);
 ```
 
 Parameters:
-* hdlr: Function(Value req, ...params) => Value, JavaScript handler function
+* hdlr: Function(Value req, ...params) => void, JavaScript handler function
 
-The function is called as `(req, ...params) => any` with the message (and
-the captures of the arriving route, if any) and may return the handler for
-the next stage. When the message is an [HttpRequest](HttpRequest.md) the response is passed
-as the last argument, so the usual HTTP form is `(req, res) => any`; the
-declared `(Value req, ...params)` shape covers both because the response
-is appended after the captures.
+The function is called as `(req, ...params) => void` with the message (and
+the captures of the arriving route, if any); its return value is ignored.
+When the message is an [HttpRequest](HttpRequest.md) the response is passed as the last
+argument, so the usual HTTP form is `(req, res) => void`; the declared
+`(Value req, ...params)` shape covers both because the response is
+appended after the captures.
 
 A function marked with [util.sync](../../module/ifs/util.md#sync) (or an async function) is detected and
 awaited, so asynchronous handlers can finish their stage before the
@@ -225,32 +220,28 @@ Parameters:
 * v: [object](object.md), the message or [object](object.md) to [process](../../module/ifs/process.md)
 
 Returns:
-* Handler, returns the next handler
+* Handler, returns the next handler, or null when this stage completes
 
-The call is a single stage of the pipeline: the handler processes v and
-the returned value is the next handler to run, or null when the message
-processing is finished. For a JavaScript handler this is the value the
-function returned (converted to a handler); for a routing it is the
-handler of the matched rule; for a chain it is the handler that should run
-next. The method is asynchronous and blocks the current fiber until the
-stage completes; [mq.invoke](../../module/ifs/mq.md#invoke) is the loop that keeps invoking the returned
-handler until null.
+The call is a single stage of the pipeline. A native handler may return
+the next handler to run; a JavaScript handler processes v, its return value
+is ignored, and this method returns null (callback-style wrappers return an
+internal wait handler). For a routing the result is the handler of the
+matched rule; for a chain it is the handler that should run next. The method
+is asynchronous and blocks the current fiber until the stage completes;
+[mq.invoke](../../module/ifs/mq.md#invoke) is the loop that keeps invoking a native handler chain until null.
 
-Example — run one stage and continue with the returned handler:
+Example — run a function handler:
 
 ```JavaScript
 const mq = require('mq');
 
 const step = new mq.Handler((v) => {
     console.log('stage: ' + v.value);
-    return new mq.Handler((v) => console.log('returned handler ran'));
 });
 
 const msg = new mq.Message();
 msg.value = 'x';
-const next = step.invoke(msg);
-console.log(next instanceof mq.Handler); // true
-next.invoke(msg);
+console.log(step.invoke(msg)); // null
 ```
 
 --------------------------

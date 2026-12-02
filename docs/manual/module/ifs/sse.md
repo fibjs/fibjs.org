@@ -119,7 +119,7 @@ is not a [global](global.md) variable. Create a client with
 `onerror` and `onclose`. The readyState values are read from the [module](module.md) as
 `sse.CONNECTING`, `sse.OPEN` and `sse.CLOSED`.
 
-Node.js and MDN expose [EventSource](../../object/ifs/EventSource.md) as a [global](global.md) and reconnect automatically; this
+MDN exposes [EventSource](../../object/ifs/EventSource.md) as a [global](global.md) that reconnects automatically; this
 implementation must be created from the [module](module.md) and never retries. See the [EventSource](../../object/ifs/EventSource.md)
 definition for the constructor options, events and error semantics.
 
@@ -247,5 +247,5 @@ const sse.SENDER = 3;
 
 fibjs extension, not part of MDN [EventSource](../../object/ifs/EventSource.md): the state of the [EventSource](../../object/ifs/EventSource.md) [object](../../object/ifs/object.md)
 delivered to the accept callback of `upgrade`. Only a sender may call `send`; a client
-[EventSource](../../object/ifs/EventSource.md) raises error 20024 when send is called. See the [EventSource](../../object/ifs/EventSource.md) definition.
+[EventSource](../../object/ifs/EventSource.md) raises ERR_INVALID_STATE when send is called. See the [EventSource](../../object/ifs/EventSource.md) definition.
 

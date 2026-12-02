@@ -108,12 +108,14 @@ Notes:
 - `assert` and `assert.ok` are the same callable [object](../../object/ifs/object.md); both are aliases of the `operator`
   member, so `assert(value, message)` is the truthiness check.
 - A comparison whose internal conversion throws (for example an [object](../../object/ifs/object.md) with a throwing
-  valueOf) is reported as a failed AssertionError, while Node.js propagates the conversion
-  error.
+  valueOf) is reported as a failed AssertionError.
 - `throws` treats a function whose `prototype.constructor` is itself as an error class,
   not as a validation function; pass an arrow function to validate an error.
-- Node.js `doesNotReject` and `partialDeepStrictEqual` are not provided; `fail` takes
-  only a message in both implementations.
+- `partialDeepStrictEqual` is a subset comparison: every own enumerable key of
+  `expected` must exist in `actual` with a strictly equal value, and an `actual`
+  array may be longer. Element comparison goes through the same deep-compare rule as
+  `deepStrictEqual`, so the [module](module.md) has a single definition of "deep equal".
+- `fail` takes only a message.
 - See the [assert_strict](assert_strict.md) [module](module.md) for the strict comparison mode and the differences it maps.
 
 ## Objects
@@ -184,9 +186,8 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 The error carries the operator 'fail' and no actual/expected values; without a
-message the generated message is 'Failed'. The signature matches the current
-Node.js `assert.fail(message)`; the legacy four-argument form of older releases is
-not supported.
+message the generated message is 'Failed'. The legacy four-argument form of older
+releases is not supported.
 
 --------------------------
 ### notOk
@@ -202,8 +203,8 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Falsy values are false, 0, '', null, undefined and NaN; the check is the exact
-negation of `ok` and the failure carries the operator 'notOk'. Node.js has no notOk,
-the equivalent is `assert.ok(!value)`.
+negation of `ok` and the failure carries the operator 'notOk'; the equivalent is
+`assert.ok(!value)`.
 
 --------------------------
 ### equal
@@ -223,8 +224,8 @@ Parameters:
 Uses the JavaScript `==` operator: `1`, `'1'` and `new Number(1)` are equal, null
 equals undefined, and objects are equal only when they are the same reference. NaN
 is never equal to anything, including itself. For type-safe comparison use
-`strictEqual`, and see `deepEqual` for nested values. Node.js marks [assert.equal](assert.md#equal) as
-legacy; the failure carries the operator '=='.
+`strictEqual`, and see `deepEqual` for nested values. The failure carries the
+operator '=='.
 
 --------------------------
 ### notEqual
@@ -242,7 +243,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 The exact negation of `equal`: two references to the same [object](../../object/ifs/object.md) are equal, so
-`notEqual(obj, obj)` fails. The failure carries the operator '!=' and, like Node.js,
+`notEqual(obj, obj)` fails. The failure carries the operator '!=' and
 the default message renders as `Expected X != Y`.
 
 --------------------------
@@ -262,8 +263,8 @@ Parameters:
 
 Uses the JavaScript `===` operator: `1` and `'1'` are not equal, NaN is not equal to
 NaN, +0 and -0 are equal, and objects must be the same reference. On failure a diff
-between actual and expected is generated and a custom message is prepended to it,
-matching Node.js. The failure carries the operator 'strictEqual'.
+between actual and expected is generated and a custom message is prepended to it.
+The failure carries the operator 'strictEqual'.
 
 --------------------------
 ### notStrictEqual
@@ -305,8 +306,8 @@ their equals method, and other objects by their enumerable property names - incl
 inherited ones - where both objects must have the same names and loosely equal
 values. Prototypes are not compared, symbol-keyed properties are ignored, cyclic
 structures are supported and functions are compared by reference. So
-`deepEqual({ a: 1 }, { a: '1' })` passes while `deepStrictEqual` fails. Node.js marks
-deepEqual as legacy. The failure carries the operator 'deepEqual' and a custom
+`deepEqual({ a: 1 }, { a: '1' })` passes while `deepStrictEqual` fails. The failure
+carries the operator 'deepEqual' and a custom
 message replaces the generated diff.
 
 Example — loose deep comparison of nested values, Dates and Buffers:
@@ -366,9 +367,8 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Like `deepEqual`, but leaf values are compared with `===`, so
-`deepStrictEqual({ a: 1 }, { a: '1' })` fails. Prototypes are still not compared and
-symbol-keyed properties are still ignored, which differs from Node.js where
-deepStrictEqual also compares prototypes and symbols. A custom message is prepended
+`deepStrictEqual({ a: 1 }, { a: '1' })` fails. Prototypes are not compared and
+symbol-keyed properties are ignored, at every depth. A custom message is prepended
 to the generated diff; the failure carries the operator 'deepStrictEqual'.
 
 --------------------------
@@ -408,7 +408,7 @@ Parameters:
 The actual value is declared String, so a String [object](../../object/ifs/object.md), a Date (its ISO form), a
 [Buffer](../../object/ifs/Buffer.md) (its utf8 bytes) and an [object](../../object/ifs/object.md) with its own toString are converted; values
 without a string form (numbers, arrays, plain objects, null, undefined) fail with a
-TypeError [20005]. Node.js requires a real string and throws ERR_INVALID_ARG_TYPE.
+TypeError [20005].
 The failure carries the operator 'match', with the actual string and the RegExp in the
 respective fields.
 
@@ -465,7 +465,7 @@ Parameters:
 The check is `Math.abs(actual - expected) <= delta`, so the bound is inclusive; both
 values and the delta are converted with Number(), and a value that converts to NaN
 (including a non-numeric string) throws a TypeError [20004] instead of failing the
-assertion. Node.js has no closeTo.
+assertion.
 
 --------------------------
 ### notCloseTo
@@ -506,7 +506,7 @@ When either side is a number (or a string that converts to one, such as '10' nex
 a number) the comparison is numeric; when both sides are non-numeric strings it is a
 lexicographic UTF-8 comparison; a value that cannot be converted to a number (an
 [object](../../object/ifs/object.md) or an invalid numeric string against a number) throws a TypeError [20004].
-Node.js has no lessThan; with Node.js `assert.ok(a < b)` is the equivalent.
+The equivalent is `assert.ok(a < b)`.
 
 --------------------------
 ### notLessThan
@@ -544,7 +544,7 @@ Parameters:
 The mirror of `lessThan` (actual > expected) with the same numeric/lexicographic
 conversion rules and TypeError [20004] for values that cannot be compared. The
 generated failure message and operator field reuse the notLessThan wording ('to be
-at least'). Node.js has no greaterThan.
+at least').
 
 --------------------------
 ### notGreaterThan
@@ -578,7 +578,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 A value exists when it is neither null nor undefined; false, 0, '' and NaN exist.
-Node.js has no exist; the equivalent is `assert.ok(value !== null && value !==
+The equivalent is `assert.ok(value !== null && value !==
 undefined)`.
 
 --------------------------
@@ -610,8 +610,8 @@ Parameters:
 * actual: Value, the value to [test](test.md)
 * msg: Value, the message when the assertion fails
 
-The check is strict: 1, 'true' and new Boolean(true) all fail. Node.js has no isTrue;
-the equivalent is `assert.strictEqual(value, true)`.
+The check is strict: 1, 'true' and new Boolean(true) all fail; the equivalent is
+`assert.strictEqual(value, true)`.
 
 --------------------------
 ### isNotTrue
@@ -642,8 +642,8 @@ Parameters:
 * actual: Value, the value to [test](test.md)
 * msg: Value, the message when the assertion fails
 
-The check is strict: 0, '' and new Boolean(false) all fail. Node.js has no isFalse;
-the equivalent is `assert.strictEqual(value, false)`.
+The check is strict: 0, '' and new Boolean(false) all fail; the equivalent is
+`assert.strictEqual(value, false)`.
 
 --------------------------
 ### isNotFalse
@@ -675,7 +675,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Only the null primitive passes; undefined is not null and fails this check, use
-`isUndefined` for it. Node.js has no isNull.
+`isUndefined` for it.
 
 --------------------------
 ### isNotNull
@@ -707,7 +707,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Only the undefined primitive passes; null is defined for this check and fails it,
-use `isNull` for null. Node.js has no isUndefined.
+use `isNull` for null.
 
 --------------------------
 ### isDefined
@@ -722,8 +722,7 @@ Parameters:
 * actual: Value, the value to [test](test.md)
 * msg: Value, the message when the assertion fails
 
-The exact negation of `isUndefined`; null and every other value pass. Node.js has no
-isDefined.
+The exact negation of `isUndefined`; null and every other value pass.
 
 --------------------------
 ### isFunction
@@ -738,8 +737,8 @@ Parameters:
 * actual: Value, the value to [test](test.md)
 * msg: Value, the message when the assertion fails
 
-Classes, async functions and generator functions are functions too. Node.js has no
-isFunction; the equivalent is `assert.strictEqual(typeof value, 'function')`.
+Classes, async functions and generator functions are functions too;
+the equivalent is `assert.strictEqual(typeof value, 'function')`.
 
 --------------------------
 ### isNotFunction
@@ -772,7 +771,7 @@ Parameters:
 
 Arrays and functions count as objects, and boxed primitives (new Number(1)) count
 too; null, undefined, primitives and symbols do not. `typeOf(value, '[object](../../object/ifs/object.md)')`
-delegates to this check, so the same widening applies. Node.js has no isObject.
+delegates to this check, so the same widening applies.
 
 --------------------------
 ### isNotObject
@@ -804,7 +803,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Uses Array.isArray semantics: an Array subclass passes, while typed arrays and
-[Buffer](../../object/ifs/Buffer.md) do not. Node.js has no isArray; the equivalent is
+[Buffer](../../object/ifs/Buffer.md) do not; the equivalent is
 `assert.ok(Array.isArray(value))`.
 
 --------------------------
@@ -837,7 +836,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 Both a string primitive and a String [object](../../object/ifs/object.md) pass; a [Buffer](../../object/ifs/Buffer.md) does not (it is a
-Uint8Array). Node.js has no isString.
+Uint8Array).
 
 --------------------------
 ### isNotString
@@ -869,7 +868,7 @@ Parameters:
 * msg: Value, the message when the assertion fails
 
 The check is on the primitive type: NaN passes, while a Number [object](../../object/ifs/object.md) does not.
-Node.js has no isNumber; the equivalent is `assert.strictEqual(typeof value,
+The equivalent is `assert.strictEqual(typeof value,
 'number')`.
 
 --------------------------
@@ -901,8 +900,8 @@ Parameters:
 * actual: Value, the value to [test](test.md)
 * msg: Value, the message when the assertion fails
 
-Only the true and false primitives pass; a Boolean [object](../../object/ifs/object.md) does not. Node.js has no
-isBoolean; the equivalent is `assert.strictEqual(typeof value, 'boolean')`.
+Only the true and false primitives pass; a Boolean [object](../../object/ifs/object.md) does not;
+the equivalent is `assert.strictEqual(typeof value, 'boolean')`.
 
 --------------------------
 ### isNotBoolean
@@ -938,7 +937,7 @@ Parameters:
 The accepted type names are 'array', 'function', 'string', '[object](../../object/ifs/object.md)', 'number',
 'boolean', 'null' and 'undefined'; '[object](../../object/ifs/object.md)' matches arrays and functions as well
 because it delegates to `isObject`. Any other name throws a TypeError [20004]
-instead of failing the assertion. Node.js has no typeOf.
+instead of failing the assertion.
 
 --------------------------
 ### notTypeOf
@@ -978,7 +977,7 @@ The property is looked up with the JavaScript in operator, so inherited properti
 count as well. The receiver must be an [object](../../object/ifs/object.md) and the property name must be a
 string; other values throw a TypeError [20004]. A primitive string receiver passes
 the type check but crashes the [process](process.md) in this version, so pass objects only. The
-failure carries the operator 'property'; Node.js has no property.
+failure carries the operator 'property'.
 
 Example — own, inherited and nested properties:
 
@@ -1037,7 +1036,7 @@ The property name is split on '.', so each segment names one level; a [path](pat
 'a.b.0' reaches array elements, while a property name containing a dot cannot be
 addressed. A missing intermediate value fails the assertion (it does not throw); the
 receiver must be an [object](../../object/ifs/object.md) and the [path](path.md) a string, otherwise a TypeError [20004] is
-thrown. Node.js has no deepProperty.
+thrown.
 
 --------------------------
 ### notDeepProperty
@@ -1076,7 +1075,7 @@ Parameters:
 
 The value is compared with strict equality even though the [module](module.md) is loose, so
 `propertyVal(obj, 'a', 1)` fails when the property holds '1'; a missing property
-yields undefined and therefore fails. Node.js has no propertyVal.
+yields undefined and therefore fails.
 
 --------------------------
 ### propertyNotVal
@@ -1164,16 +1163,15 @@ filters the thrown value:
   TypeError - passes when the thrown value is an instance of it;
 - any other function is a validation function: it is called with the thrown value and
   must return exactly true; use an arrow function for this form, because a normal
-  function is treated as a class (Node.js accepts normal functions as validators);
+  function is treated as a class;
 - an [object](../../object/ifs/object.md) is a property filter: each own property of the filter is compared with
   the same property of the thrown value, RegExp values match the string form, other
   values use deepStrictEqual, and a property whose actual value is undefined is
-  skipped (Node.js compares it).
+  skipped.
 
 An error thrown inside a validation function is propagated as-is. The failure carries
 the operator 'throws' with the filter in expected and the thrown value in actual; a
-custom message is used when a filter was supplied and did not match. Node.js has the
-same filter forms but also appends a 'Caught error' excerpt.
+custom message is used when a filter was supplied and did not match.
 
 Example — class, RegExp and validation function filters:
 
@@ -1209,9 +1207,7 @@ Parameters:
 Equivalent to calling the three-argument overload with an undefined error filter.
 The message is ignored when nothing is thrown, because that failure always reports
 the generated 'Missing expected exception' text; use a filter to have the message
-rendered. Node.js treats `assert.throws(block, 'message')` as a message, while fibjs
-binds the second argument to the error filter, so prefer passing the filter
-explicitly.
+rendered, since the second argument is the error filter rather than a message.
 
 --------------------------
 ### doesNotThrow
@@ -1230,7 +1226,7 @@ The block is called synchronously without arguments and any thrown value fails t
 assertion; there is no error filter, so to allow some errors and reject others use
 `throws` with a validation function. The caught value is kept in the actual field,
 the failure carries the operator 'doesNotThrow' and a custom message replaces the
-default 'Got unwanted exception'. Node.js has the same shape.
+default 'Got unwanted exception'.
 
 --------------------------
 ### rejects
@@ -1258,9 +1254,7 @@ rejects, the error argument filters the rejection exactly like `throws` (RegExp,
 error class, arrow validator or property filter [object](../../object/ifs/object.md)).
 
 The returned promise resolves to undefined when the rejection matched and rejects
-with the generated AssertionError otherwise; the operator is 'rejects'. Node.js
-returns a promise with the same shape but rejects with ERR_INVALID_RETURN_VALUE for
-a non-promise result.
+with the generated AssertionError otherwise; the operator is 'rejects'.
 
 Example — await a function and a promise rejection with different filters:
 
@@ -1318,7 +1312,7 @@ Returns:
 The promise is awaited; a rejection is filtered by the error argument as in the
 function overload, and a resolution fails the assertion with 'Missing expected
 rejection'. The returned promise resolves to undefined when the rejection matched
-and rejects with the generated AssertionError otherwise. Node.js has the same form.
+and rejects with the generated AssertionError otherwise.
 
 --------------------------
 **Tests that the given promise rejects, with only a message**
@@ -1339,6 +1333,107 @@ Equivalent to the three-argument overload with an undefined error filter; the
 message is ignored when nothing is rejected.
 
 --------------------------
+### doesNotReject
+**Tests that the given code does not reject**
+
+```JavaScript
+static Promise assert.doesNotReject(Value block,
+    Value error,
+    Value msg = undefined);
+```
+
+Parameters:
+* block: Value, the code to [test](test.md), given as a function or a promise
+* error: Value, the expected error filter, optional
+* msg: Value, the message when the assertion fails
+
+Returns:
+* Promise, returns a Promise
+
+The counterpart of `rejects`: the block is called and the returned promise is
+observed. A synchronous throw, a rejected promise, or a return value that is not a
+promise each fail the assertion; only a fulfilling promise or a block that returns
+one passes. An optional `error` filter narrows what counts as a mismatch, using the
+same rules as `rejects` (RegExp, error class, arrow validation function or property
+filter [object](../../object/ifs/object.md)), so a rejection that does not match the filter is reported as an
+AssertionError with the operator 'doesNotReject'.
+
+The returned promise resolves to undefined when nothing was rejected and rejects with
+the generated AssertionError otherwise.
+
+Example — a call that must complete:
+
+```JavaScript
+const assert = require('assert');
+
+(async () => {
+    await assert.doesNotReject(Promise.resolve(42));
+    await assert.doesNotReject(async () => {
+        return 'ok';
+    });
+})();
+```
+
+--------------------------
+**Tests that the given code does not reject, with only a message**
+
+```JavaScript
+static Promise assert.doesNotReject(Value block,
+    Value msg = undefined);
+```
+
+Parameters:
+* block: Value, the code to [test](test.md), given as a function or a promise
+* msg: Value, the message when the assertion fails
+
+Returns:
+* Promise, returns a Promise
+
+Equivalent to the three-argument overload with an undefined error filter.
+
+--------------------------
+### partialDeepStrictEqual
+**Tests that `actual` contains everything `expected` contains**
+
+```JavaScript
+static assert.partialDeepStrictEqual(Value actual,
+    Value expected,
+    Value msg = undefined);
+```
+
+Parameters:
+* actual: Value, the value to check
+* expected: Value, the subset it has to contain
+* msg: Value, the message when the assertion fails
+
+A subset comparison: every own enumerable key of `expected` has to exist in
+`actual` with a strictly equal value, and for arrays every element of `expected` has
+to match the element at the same index with `actual` allowed to be longer. Extra
+keys and extra array elements on the `actual` side are not errors, which is what
+makes it useful for asserting on the fields a caller cares about instead of the
+whole [object](../../object/ifs/object.md).
+
+The value comparison follows the same rules as `deepStrictEqual`, so `actual` and
+`expected` are compared with fibjs' own semantics (prototypes are not part of the
+comparison and NaN compares unequal); the assertion is a strict comparison only in
+the sense that `===`-style matching applies to primitives.
+
+Example — assert the subset of a record:
+
+```JavaScript
+const assert = require('assert');
+
+assert.partialDeepStrictEqual({
+    id: 1,
+    name: 'a',
+    extra: true
+}, {
+    id: 1
+});
+assert.partialDeepStrictEqual([1, 2, 3], [1, 2]);
+```
+
+--------------------------
 ### ifError
 **Throws the given value when it is truthy**
 
@@ -1351,8 +1446,7 @@ Parameters:
 
 The value is rethrown as-is, not wrapped, which makes it the standard trailing
 callback helper (`if (err) throw err`). Falsy values - undefined, null, false, 0, ''
-and NaN - pass. Node.js wraps the value in an AssertionError, so a caught value that
-is not an Error differs between the two implementations.
+and NaN - pass.
 
 Example — pass a falsy value and rethrow an error:
 
@@ -1393,6 +1487,6 @@ handling; the options [object](../../object/ifs/object.md) supports:
 ```
 
 `generatedMessage` is false when a message was given, and `toString()` renders as
-`AssertionError [ERR_ASSERTION]: <message>`. Node.js exposes the same constructor and
-fields; the strict [module](module.md) re-exports the same class.
+`AssertionError [ERR_ASSERTION]: <message>`. The strict [module](module.md) re-exports the same
+class.
 

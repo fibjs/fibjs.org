@@ -17,10 +17,9 @@ Concepts:
   lastModified are read-only afterwards.
 - **Options**: `type` is lowercased and defaults to an empty string; `lastModified` is a
   number of milliseconds since the Unix epoch and defaults to the current time. A Date is
-  rejected, unlike Node.js, where it is converted (plans/compat-differences.md 2.17).
-- **Not in Node.js**: the single-[object](object.md) constructor `new File({ data, name, ... })` is a
-  fibjs extension; Node.js also exports the class as `buffer.File`, which fibjs does not
-  provide.
+  rejected (plans/compat-differences.md 2.17).
+- **Extensions**: the single-[object](object.md) constructor `new File({ data, name, ... })` is an
+  extension; the class is not exported as `buffer.File`.
 
 Obtained from:
 - `new File(blobParts, name[, options])` — an array of parts;
@@ -68,7 +67,7 @@ digraph {
     node [fontname="Helvetica,sans-Serif", fontsize=10, shape="record", style="filled", fillcolor="white"];
 
     object [tooltip="object", URL="object.md", label="{object|toString()\ltoJSON()\l}"];
-    Blob [tooltip="Blob", URL="Blob.md", label="{Blob|new Blob()\l|type\lsize\l|slice()\ltext()\larrayBuffer()\l}"];
+    Blob [tooltip="Blob", URL="Blob.md", label="{Blob|new Blob()\l|type\lsize\l|slice()\ltext()\larrayBuffer()\lbytes()\l}"];
     File [tooltip="File", fillcolor="lightgray", id="me", label="{File|new File()\l|name\llastModified\l}"];
 
     object -> Blob [dir=back];
@@ -84,13 +83,13 @@ digraph {
 ```JavaScript
 new File(Array blobParts,
     String name,
-    Object options = {});
+    (String type, String endings, Long lastModified, Buffer | String data, String name) options = {});
 ```
 
 Parameters:
 * blobParts: Array, the initial data array: strings, Buffers, TypedArrays, Blobs and other values
 * name: String, the file name, a string such as "a.txt"
-* options: Object, optional parameter [object](object.md)
+* options: (String type, String endings, Long lastModified, [Buffer](Buffer.md)|String data, String name), optional parameter [object](object.md)
 
 The parts are concatenated in order into one buffer; see the class for how each part
 type contributes bytes. name must be a string and may be empty, while a missing or
@@ -117,13 +116,13 @@ options supports the following properties:
 ```JavaScript
 new File(Buffer | String blobData,
     String name,
-    Object options = {});
+    (String type, String endings, Long lastModified, Buffer | String data, String name) options = {});
 ```
 
 Parameters:
 * blobData: [Buffer](Buffer.md) | String, the initial binary data
 * name: String, the file name, a string such as "a.txt"
-* options: Object, optional parameter [object](object.md)
+* options: (String type, String endings, Long lastModified, [Buffer](Buffer.md)|String data, String name), optional parameter [object](object.md)
 
 blobData is the whole content: a string is encoded as utf8 and a [Buffer](Buffer.md) is used as it
 is. name must be a string and options is the same [object](object.md) as in the parts form. Use this
@@ -133,16 +132,15 @@ form when the bytes are already available, for example from [fs.readFile](../../
 **Creates a File from a single options [object](object.md) (fibjs extension)**
 
 ```JavaScript
-new File(Object options = {});
+new File((required Buffer | String data, String type, String endings, Long lastModified, String name) options);
 ```
 
 Parameters:
-* options: Object, optional parameter [object](object.md)
+* options: (required [Buffer](Buffer.md)|String data, String type, String endings, Long lastModified, String name), the initial data and file metadata; `data` is required
 
 `data` is required and is treated as one [Buffer](Buffer.md)|String part; `name` is optional and
 defaults to an empty string, unlike the positional forms. The remaining properties are
-the same options as in the parts form. This form is not part of the Web File API or
-Node.js.
+the same options as in the parts form. This form is not part of the Web File API.
 
 ## Properties
         
@@ -155,7 +153,7 @@ readonly String File.name;
 
 Identifies the file in display, upload and download flows. It is a name, not a [path](../../module/ifs/path.md), and
 it is never resolved against the file system. Read-only: an assignment throws in strict
-mode. Same property as the Web File API and Node.js `buffer.File`.
+mode. Same property as the Web File API.
 
 --------------------------
 ### lastModified
@@ -166,7 +164,7 @@ readonly Number File.lastModified;
 ```
 
 Set from the `lastModified` option at construction and defaulted to the current time.
-Only a number is accepted; Node.js also converts a Date (plans/compat-differences.md
+Only a number is accepted (plans/compat-differences.md
 2.17). Read-only.
 
 --------------------------
@@ -279,8 +277,44 @@ Returns:
 The bytes are copied into a new ArrayBuffer, so the result does not share memory with the
 [Blob](Blob.md) and stays valid after the [Blob](Blob.md) is collected. An empty [Blob](Blob.md) yields a zero-length
 ArrayBuffer. The declared calling form returns a Promise<ArrayBuffer>; the generated
-arrayBufferSync()/arrayBufferAsync() aliases are available too. The MDN members
-Blob.bytes() (a Uint8Array view) and Blob.stream() do not exist in fibjs.
+arrayBufferSync()/arrayBufferAsync() aliases are available too. The MDN member
+Blob.stream() does not exist in fibjs; bytes() returns the same bytes as a
+[Buffer](Buffer.md) instead.
+
+--------------------------
+### bytes
+**Reads the whole [Blob](Blob.md) as a [Buffer](Buffer.md)**
+
+```JavaScript
+Buffer File.bytes() promise;
+```
+
+Returns:
+* [Buffer](Buffer.md), a Promise that resolves to a [Buffer](Buffer.md) with the [Blob](Blob.md) bytes
+
+The bytes are copied into a new [Buffer](Buffer.md), so the result does not share memory with
+the [Blob](Blob.md): writing to it afterwards does not change the [Blob](Blob.md), and it stays valid
+after the [Blob](Blob.md) is collected. An empty [Blob](Blob.md) yields a zero-length [Buffer](Buffer.md). The
+declared calling form returns a Promise<[Buffer](Buffer.md)>; the generated
+bytesSync()/bytesAsync() aliases are available too, and like every fibjs promise
+member the value can be read any number of times because the stored bytes are
+never consumed.
+
+A [Buffer](Buffer.md) is a Uint8Array subclass, so the result is accepted wherever the
+standard's Uint8Array view is expected, while the [Buffer](Buffer.md) reading helpers
+(toString, readInt32BE, ...) stay available.
+
+Example — read the raw bytes of a [Blob](Blob.md):
+
+```JavaScript
+const blob = new Blob(['abc'], {
+    type: 'text/plain'
+});
+
+const bytes = blob.bytesSync();
+console.log(bytes instanceof Uint8Array, bytes.length); // true 3
+console.log(bytes.toString()); // abc
+```
 
 --------------------------
 ### toString

@@ -3,8 +3,7 @@ The legacy aggregate constants [module](module.md): dynamic library flags, error
 
 priorities, signal numbers and the file system flags in one [object](../../object/ifs/object.md)
 
-The [module](module.md) predates the split of the constant surface into [os_constants](os_constants.md) and [fs_constants](fs_constants.md) and
-mirrors the historical Node.js `constants` [module](module.md). Its numbers are a frozen BSD/macOS set
+The [module](module.md) predates the split of the constant surface into [os_constants](os_constants.md) and [fs_constants](fs_constants.md). Its numbers are a frozen BSD/macOS set
 shared by every platform, so they are not the native values of the host: use
 `[os.constants](os.md#constants).errno`, `[os.constants](os.md#constants).signals`, `[os.constants](os.md#constants).priority` and
 `[os.constants](os.md#constants).dlopen` for the numbers the system APIs actually use, and [fs_constants](fs_constants.md) (or the

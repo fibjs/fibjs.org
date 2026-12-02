@@ -25,8 +25,7 @@ Concepts:
   parsing constructors accept the matching forms, so encode() plus a constructor is a lossless
   round trip for names, values and file metadata.
 - **Not in the standard**: encode() is a fibjs extension (the Web FormData API has no
-  serializer), as are the string and multipart constructors; Node.js only accepts the empty
-  constructor and an iterable of pairs.
+  serializer), as are the string and multipart constructors.
 
 Obtained from:
 - `new FormData()` — an empty collection;
@@ -153,11 +152,11 @@ boundary yields an empty collection.
 **Creates a FormData from fields, another FormData or a urlencoded string**
 
 ```JavaScript
-new FormData(Object | FormData | String init);
+new FormData(ValueMap | FormData | String init);
 ```
 
 Parameters:
-* init: Object | FormData | String, the fields: an [object](object.md), another FormData or a urlencoded string
+* init: [ValueMap](../../object/ifs/ValueMap.md) | FormData | String, the fields: an [object](object.md), another FormData or a urlencoded string
 
 The three accepted forms behave differently:
 - an [object](object.md) appends every own enumerable property in enumeration order; an array value
@@ -168,8 +167,8 @@ The three accepted forms behave differently:
   to a space, percent escapes are decoded, empty segments are skipped and repeated names
   keep every value. A leading `?` is NOT stripped, so "?a=1" stores the field "?a"
   (unlike the [URLSearchParams](URLSearchParams.md) constructor).
-The string and [object](object.md) forms are fibjs extensions; the Web standard accepts only a form
-element and Node.js only an iterable of pairs. A value that matches no form (a number,
+The string and [object](object.md) forms are extensions; the Web standard accepts only a form
+element. A value that matches no form (a number,
 null) throws TypeError 20005.
 
 Example — initialize from a urlencoded string:
@@ -204,11 +203,11 @@ Containers that sort on iteration sort first.
 **Appends every entry of an [[object](object.md)](object.md)**
 
 ```JavaScript
-FormData.append(Object map);
+FormData.append(ValueMap map);
 ```
 
 Parameters:
-* map: Object, [[object](object.md)](object.md) whose properties are appended
+* map: [[ValueMap](../../object/ifs/ValueMap.md)](../../[object](object.md)/ifs/ValueMap.md), [[object](object.md)](object.md) whose properties are appended
 
 The own enumerable properties are visited in enumeration order; a property whose value
 is an array appends every element in order, any other value appends a single entry,
@@ -323,7 +322,7 @@ Parameters:
 * value: Variant, the [Blob](Blob.md) or [File](File.md) to append
 * filename: String, the file name of the stored [File](File.md)
 
-The value must be a [Blob](Blob.md) or a [File](File.md); any other value throws `TypeError [20024] Failed to
+The value must be a [Blob](Blob.md) or a [File](File.md); any other value throws `TypeError [ERR_INVALID_STATE] Failed to
 execute 'append' on 'FormData': parameter 2 is not of type '[Blob](Blob.md)'.` The entry is stored
 as a [File](File.md) with the given filename (it may be empty), the bytes and type of the value and
 the current time as lastModified. Use this form when the upload needs a specific name.
@@ -333,11 +332,11 @@ the current time as lastModified. Use this form when the upload needs a specific
 **Sets every entry of an [[object](object.md)](object.md), replacing the existing values of each name**
 
 ```JavaScript
-FormData.set(Object map);
+FormData.set(ValueMap map);
 ```
 
 Parameters:
-* map: Object, [[object](object.md)](object.md) whose properties are set
+* map: [[ValueMap](../../object/ifs/ValueMap.md)](../../[object](object.md)/ifs/ValueMap.md), [[object](object.md)](object.md) whose properties are set
 
 The own enumerable properties are visited in enumeration order; a property whose value
 is an array sets every element in order, any other value sets a single entry. Every
@@ -409,7 +408,7 @@ Parameters:
 
 Like the filename form of append() but destructive: every existing value of name is
 removed first, then one [File](File.md) with the given filename is appended. A value that is not a
-[Blob](Blob.md) or [File](File.md) throws `TypeError [20024] Failed to execute 'set' on 'FormData': parameter 2
+[Blob](Blob.md) or [File](File.md) throws `TypeError [ERR_INVALID_STATE] Failed to execute 'set' on 'FormData': parameter 2
 is not of type '[Blob](Blob.md)'.`
 
 --------------------------
@@ -430,13 +429,13 @@ The type argument selects the wire format; matching is case-insensitive and alia
 accepted:
 - "application/x-www-form-urlencoded" (the default, also "urlencoded",
   "form-urlencoded", "www-form-urlencoded") serializes the entries as name=value&...
-  with percent escapes. A [File](File.md) entry makes the call fail with `[20024] FormData encode:
+  with percent escapes. A [File](File.md) entry makes the call fail with `[ERR_INVALID_STATE] FormData encode:
   field '<name>' contains non-string value ([File](File.md)/[Blob](Blob.md)), use multipart/form-data [encoding](../../module/ifs/encoding.md)
   instead`. Spaces are encoded as %20, not as `+` like the WHATWG urlencoded serializer.
 - "multipart/form-data" writes a complete multipart body and generates a random boundary
   when the type string carries none; the type of the returned [Blob](Blob.md) contains the boundary
   actually used ("multipart/form-data; boundary=...").
-Any other type, including an empty string, throws `[20024] FormData encode: unsupported
+Any other type, including an empty string, throws `[ERR_INVALID_STATE] FormData encode: unsupported
 content type: <type>`. The returned [Blob](Blob.md) holds the whole body; send it, write it to a
 stream or parse it back with `new FormData(blob, '')`.
 

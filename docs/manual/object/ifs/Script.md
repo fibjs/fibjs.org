@@ -16,26 +16,24 @@ Concepts:
 - **Module scripts**: `type: '[module](../../module/ifs/module.md)'` is a fibjs extension that compiles the code as an
   ECMAScript [module](../../module/ifs/module.md), so import and export are accepted. A [module](../../module/ifs/module.md) script cannot be executed: the
   run methods return undefined (after validating the syntax at compile time), and
-  createCachedData throws Error 20009. Node.js compiles modules with vm.SourceTextModule
-  instead.
+  createCachedData throws Error 20009.
 - **Code cache**: createCachedData returns the V8 code cache as a [Buffer](Buffer.md); pass it back through
   the cachedData option to skip recompilation. V8 validates the buffer against the source, and
   an invalid or mismatched cache is ignored silently (the script is recompiled). The cache
   carries no execution state.
 - **Run options**: every run method accepts timeout (milliseconds, 0 disables it); the compile
   options are fixed at construction. A run that exceeds the timeout fails with Error 20021
-  ("The maximum amount of time for a script to execute was exceeded."). Node.js reports the
-  same condition as an ERR_SCRIPT_EXECUTION_TIMEOUT error.
+  ("The maximum amount of time for a script to execute was exceeded.").
 - **Errors**: a syntax error is thrown by the constructor as a SyntaxError with the V8 message
   and no error number. A runtime error is an ordinary JavaScript error whose stack names the
   script file and the offset-adjusted position.
 - **Dynamic import**: [vm](../../module/ifs/vm.md) installs no import callback for compiled scripts, so a script that
   calls `import()` aborts the [process](../../module/ifs/process.md) in this release; load modules with require instead.
-- **Node.js comparison**: the class matches Node's [vm.Script](../../module/ifs/vm.md#Script) for the constructor options
+- **Surface**: the constructor options
   filename, lineOffset, columnOffset and cachedData, the three run methods and
-  createCachedData. fibjs adds type: '[module](../../module/ifs/module.md)' and omits the Node.js constructor option
+  createCachedData are provided; `type: '[module](../../module/ifs/module.md)'` is an extension, and the constructor option
   importModuleDynamically, the run options displayErrors and breakOnSigint, the
-  cachedDataRejected and sourceMapURL properties, and the vm.createScript alias.
+  cachedDataRejected and sourceMapURL properties, and the vm.createScript alias are omitted.
 
 Obtained from:
 - `new [vm.Script](../../module/ifs/vm.md#Script)(code, opts)` — compiles the source text and returns the script;
@@ -113,12 +111,12 @@ digraph {
 
 ```JavaScript
 new Script(String code,
-    Object opts = {});
+    (String filename, Integer lineOffset, Integer columnOffset, Buffer cachedData, String type) opts = {});
 ```
 
 Parameters:
 * code: String, the source text to compile
-* opts: Object, the compile options
+* opts: (String filename, Integer lineOffset, Integer columnOffset, [Buffer](Buffer.md) cachedData, String type), the compile options
 
 Compilation happens in the constructor: a syntax error is thrown immediately as a
 SyntaxError with the V8 message and no error number, and no script [object](object.md) is created. The
@@ -139,8 +137,7 @@ opts supports the following compile options:
 
 `type: "[module](../../module/ifs/module.md)"` compiles the code as an ECMAScript [module](../../module/ifs/module.md) (import and export are
 accepted). A [module](../../module/ifs/module.md) script cannot be executed: the run methods return undefined and
-createCachedData throws Error 20009. Node.js compiles modules with vm.SourceTextModule
-instead of a Script option.
+createCachedData throws Error 20009.
 
 Example:
 
@@ -160,12 +157,12 @@ console.log(script.runInThisContext()); // 42
 
 ```JavaScript
 Value Script.runInContext(Object contextifiedObject,
-    Object opts = {});
+    (Integer timeout) opts = {});
 ```
 
 Parameters:
 * contextifiedObject: Object, the prepared context to run in; Error 20003 when it is not a context
-* opts: Object, the run options, currently timeout
+* opts: (Integer timeout), the run options, currently timeout
 
 Returns:
 * Value, the completion value of the last statement
@@ -203,12 +200,12 @@ console.log(script.runInContext(context)); // 42
 
 ```JavaScript
 Value Script.runInNewContext(Object contextObject = {},
-    Object opts = {});
+    (Integer timeout) opts = {});
 ```
 
 Parameters:
 * contextObject: Object, the [object](object.md) to prepare as a context; a new empty [object](object.md) when omitted
-* opts: Object, the run options, currently timeout
+* opts: (Integer timeout), the run options, currently timeout
 
 Returns:
 * Value, the completion value of the last statement
@@ -224,11 +221,11 @@ opts supports the same run options as runInContext, currently timeout.
 **Runs the compiled code in the current context and returns the completion value**
 
 ```JavaScript
-Value Script.runInThisContext(Object opts = {});
+Value Script.runInThisContext((Integer timeout) opts = {});
 ```
 
 Parameters:
-* opts: Object, the run options, currently timeout
+* opts: (Integer timeout), the run options, currently timeout
 
 Returns:
 * Value, the completion value of the last statement

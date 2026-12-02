@@ -7,8 +7,8 @@ it: store the context at construction, then run the completion callback through
 [AsyncLocalStorage](AsyncLocalStorage.md) store of the request that scheduled it, even when the callback runs in a
 different fiber or after an await.
 
-The class records a diagnostic `(asyncId, triggerAsyncId)` pair and the captured context; fibjs
-does not expose the Node.js [async_hooks](../../module/ifs/async_hooks.md) hook callbacks, so the ids are informational and
+The class records a diagnostic `(asyncId, triggerAsyncId)` pair and the captured context; the
+[async_hooks](../../module/ifs/async_hooks.md) hook callbacks are not exposed, so the ids are informational and
 `emitDestroy` is a no-op.
 
 Concepts:
@@ -20,10 +20,10 @@ Concepts:
   context to code that fibjs cannot instrument by itself (a third-party event source, a poll
   loop, a queue); bind the completion [path](../../module/ifs/path.md) once, and all [AsyncLocalStorage](AsyncLocalStorage.md) instances propagate
   with it.
-- **Node.js comparison**: `new AsyncResource(type, options)`, `runInAsyncScope`, `bind`, the
-  static `bind`, `asyncId` and `triggerAsyncId` match Node.js; `requireManualDestroy` is accepted
-  but ignored because there are no destroy hooks, and without an explicit triggerAsyncId fibjs
-  records 0 while Node.js records the current executionAsyncId.
+- **Constructor and ids**: `new AsyncResource(type, options)`, `runInAsyncScope`, `bind`, the
+  static `bind`, `asyncId` and `triggerAsyncId` are provided; `requireManualDestroy` is accepted
+  but ignored because there are no destroy hooks, and without an explicit triggerAsyncId the
+  value recorded is 0.
 
 Import:
 
@@ -123,12 +123,12 @@ digraph {
 
 ```JavaScript
 new AsyncResource(String type,
-    Value triggerAsyncId = {});
+    Number | Object triggerAsyncId = {});
 ```
 
 Parameters:
 * type: String, the type of the async resource, used for diagnostics
-* triggerAsyncId: Value, optional. A numeric triggerAsyncId or an options [object](object.md) containing the
+* triggerAsyncId: Number | Object, optional. A numeric triggerAsyncId or an options [object](object.md) containing the
 
 The constructor captures the asynchronous context of the calling fiber, so any callback run
 through `runInAsyncScope` or through the bound function sees the [AsyncLocalStorage](AsyncLocalStorage.md) stores of
@@ -140,7 +140,7 @@ options supports the following options:
 // fragment: options
 ({
     "triggerAsyncId": 0, // id of the triggering resource, informational
-    "requireManualDestroy": false // accepted for Node.js compatibility, ignored by fibjs
+    "requireManualDestroy": false // accepted, ignored
 })
 ```
 
@@ -197,8 +197,7 @@ Returns:
 * Number, returns the numeric async id
 
 Ids come from a [process](../../module/ifs/process.md)-wide counter and are unique within the [process](../../module/ifs/process.md); the first resource
-created gets 1. In Node.js the id is the async id allocated by the async hooks subsystem, so
-the values differ, but they are used in the same informational way.
+created gets 1. The ids are informational.
 
 --------------------------
 ### triggerAsyncId
@@ -212,8 +211,8 @@ Returns:
 * Number, returns the numeric trigger async id
 
 The value is the second constructor argument, or the triggerAsyncId option inside it. It
-records what created the resource for diagnostics; fibjs defaults to 0 when the argument is
-omitted, while Node.js defaults to the current executionAsyncId().
+records what created the resource for diagnostics; it defaults to 0 when the argument is
+omitted.
 
 --------------------------
 ### runInAsyncScope
@@ -268,9 +267,8 @@ AsyncResource AsyncResource.emitDestroy();
 Returns:
 * AsyncResource, returns a reference to this AsyncResource
 
-In fibjs this is a no-op kept for Node.js compatibility: fibjs does not run [async_hooks](../../module/ifs/async_hooks.md)
-destroy hooks, and calling it more than once does not raise an error. It returns the resource
-itself so calls can be chained.
+This is a no-op: destroy hooks are not run, and calling it more than once does not raise an
+error. It returns the resource itself so calls can be chained.
 
 --------------------------
 ### bind

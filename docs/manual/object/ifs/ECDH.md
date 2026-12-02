@@ -32,8 +32,7 @@ Obtained from:
   with `new`.
 - The static convertKey helper lives on the ECDH class [object](object.md). The [crypto](../../module/ifs/crypto.md) [module](../../module/ifs/module.md)
   does not publish that [object](object.md) (`crypto.ECDH` is undefined), so reach it through an
-  instance: `crypto.createECDH('secp256k1').constructor.convertKey(...)`; Node.js
-  exposes it as `crypto.ECDH.convertKey`.
+  instance: `crypto.createECDH('secp256k1').constructor.convertKey(...)`.
 
 Example 1 — two parties agree on the same secret:
 
@@ -122,8 +121,7 @@ Reads key as a point of curve using inputEncoding and writes it back in the
 requested point format encoded with outputEncoding; both encodings accept
 'buffer', '[hex](../../module/ifs/hex.md)', '[base64](../../module/ifs/base64.md)' and '[base58](../../module/ifs/base58.md)'. format is 'uncompressed' (default),
 'compressed' or 'hybrid'. The key must be a valid point on the curve, otherwise
-an Error is thrown. Node.js exposes this helper as `crypto.ECDH.convertKey`;
-fibjs leaves the class [object](object.md) unpublished, so call it through an instance
+an Error is thrown. The class [object](object.md) is not published, so call the helper through an instance
 constructor, as in the example. See the class documentation for the point
 formats.
 
@@ -186,7 +184,7 @@ curve (32 bytes for prime256v1). Calling it without a private key throws
 "Private key not set", after setPublicKey on the same instance it throws
 "Invalid key pair", and an off-curve peer key throws "Public key is not valid
 for specified curve". Treat the peer key as untrusted input and handle the
-error. Node.js requires a [Buffer](Buffer.md) when inputEncoding is omitted.
+error.
 
 Example: both sides derive the same secret:
 
@@ -288,7 +286,7 @@ value must satisfy 0 < key < curve order, otherwise "Private key is not valid
 for specified curve" is thrown, and it must belong to the curve of this
 instance. The matching public key is computed and stored, and any public key
 previously imported with setPublicKey is cleared, so computeSecret works after
-this call. Node.js derives the public key the same way.
+this call.
 
 --------------------------
 ### setPublicKey
@@ -309,7 +307,7 @@ instance ("Failed to convert [Buffer](Buffer.md) to EC_POINT" or "Public key is 
 for specified curve" otherwise). This is for inspecting or converting a point;
 after calling it, computeSecret on the same instance reports "Invalid key pair"
 because the [object](object.md) then holds a private key and an unrelated public key.
-Deprecated in Node.js for the same reason.
+Deprecated for that reason.
 
 --------------------------
 ### toString

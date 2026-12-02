@@ -37,19 +37,20 @@ Concepts:
 - **Output devices**: while no device is registered the built-in console device
   is used; add/use replace it with up to 10 registered devices, each with an
   optional whitelist of levels. Device management is [process](process.md)-wide and is not
-  available in worker threads (Error 20009). The console device writes
+  available in worker threads (Error 20009, code `ERR_CONSOLE_NOT_AVAILABLE`). The console device writes
   synchronously, while the file, syslog and event devices queue records and
   write them asynchronously.
 - **Input**: readLine/getpass flush pending device records and then suspend the
   calling fiber until a line is read; readLineSync is an alias of the same
   function, readLineAsync takes a callback and `console.promises.readLine`
   returns a promise. See the readLine member for the terminal details.
-- **Node.js differences**: `console.assert` is the [assert](assert.md) [module](module.md) and throws
-  instead of logging "Assertion failed"; count, countReset, timeLog, group,
-  groupEnd, groupCollapsed, profile and context do not exist; the default timer
-  label is `time` instead of Node's `default`, and timeEnd on an unknown label
-  measures from zero instead of warning. `print` and `loglevel` are fibjs
-  extensions.
+- **Behaviour notes**: `console.assert` is the [assert](assert.md) [module](module.md) and throws when the value is
+  falsy instead of logging an "Assertion failed" message; `profile`, `profileEnd`,
+  `timeStamp`, `context` and `createTask` do not exist; `count`/`countReset`,
+  `group`/`groupCollapsed`/`groupEnd` and `timeLog` are provided and use a [process](process.md)-wide
+  table (the instance forms of `Console` keep their own state). The default timer
+  label is `time`, and timeEnd on an unknown label
+  measures from zero instead of warning. `print` and `loglevel` are [module](module.md) extensions.
 
 Import:
 
@@ -133,9 +134,7 @@ assert console.assert;
 `console.assert` is the [assert](assert.md) [module](module.md) itself: `console.assert ===
 require('[assert](assert.md)')` is true. Calling it with a falsy first argument throws an
 AssertionError whose message is the second argument, while a truthy value
-returns undefined. Node.js instead logs `Assertion failed: <message>` and
-never throws, so code ported from Node.js must not rely on that behavior.
-Use `assert.ok`, `assert.equal` and friends for richer checks.
+returns undefined. Use `assert.ok`, `assert.equal` and friends for richer checks.
 
 Example:
 
@@ -187,13 +186,13 @@ Parameters:
 
 Registers one of the supported devices and stops using the built-in console
 fallback; up to 10 devices can be registered and adding an 11th throws Error
-20024 ("console: Too many items."). `use` is the historical name of the same
+ERR_INVALID_STATE ("console: Too many items."). `use` is the historical name of the same
 operation and `reset` removes every registered device.
 
 The supported names are `"console"` on every platform, `"syslog"` on POSIX,
 `"event"` on Windows and `"nslog"` on Darwin; any other name throws Error
-20024 ("console: Unknown log type."). Device management is [process](process.md)-wide and
-is not available in worker threads (Error 20009).
+ERR_INVALID_STATE ("console: Unknown log type."). Device management is [process](process.md)-wide and
+is not available in worker threads (Error 20009, code `ERR_CONSOLE_NOT_AVAILABLE`).
 
 Example:
 
@@ -217,22 +216,22 @@ cfg is a device configuration [object](../../object/ifs/object.md), or an array 
 registered in order. Each element is a device name string or an [object](../../object/ifs/object.md):
 
 - `type` (String): device name, required, one of the names accepted by
-  `add(String)`; a missing type throws Error 20024 ("console: Missing log
+  `add(String)`; a missing type throws ERR_INVALID_STATE ("console: Missing log
   type.");
 - `levels` (Array): whitelist of severity levels recorded by this device.
   Only the listed numbers are written (PRINT is always accepted) and the
-  default is all levels; an entry outside 0..NOTSET throws Error 20024
+  default is all levels; an entry outside 0..NOTSET throws ERR_INVALID_STATE
   ("console: too many logger.").
 - [File](../../object/ifs/File.md) device only:
   - `path` (String): target file, required; a missing path throws Error
-    20024 ("console: Missing [path](path.md)."). A `%s` marker in the name is replaced
+    ERR_INVALID_STATE ("console: Missing [path](path.md)."). A `%s` marker in the name is replaced
     by a `YYYYMMDDHHmmss` stamp, otherwise the stamp is appended to the
     file name;
   - `split`: `"day"`, `"hour"`, `"minute"` or a size threshold such as
     `"30m"`, `"10k"` or `"1g"`; giving `count` without `split` throws Error
-    20024 ("console: Missing split mode.");
+    ERR_INVALID_STATE ("console: Missing split mode.");
   - `count` (Integer): rotated files to keep, 2 to 128, 128 by default; a
-    value outside the range throws Error 20024 ("console: Count must
+    value outside the range throws ERR_INVALID_STATE ("console: Count must
     between 2 to 128.").
 
 The example records only ERROR records to the console device:
@@ -262,7 +261,7 @@ Parameters:
 * type: String, device name: "console", "syslog", "event" or "nslog"
 
 Behaves exactly like `add(String type)`, including the supported device
-names, the 10-device limit and the Error 20024 failures. `use` and `add` are
+names, the 10-device limit and the ERR_INVALID_STATE failures. `use` and `add` are
 separate function objects with identical behavior, kept for compatibility
 with older fibjs code.
 
@@ -286,7 +285,7 @@ Parameters:
 
 Behaves exactly like `add(Object|Array cfg)`, including the file device
 configuration (`path`, `split`, `count`), the per-device `levels` whitelist
-and the Error 20024 validation failures; see `add` for the full option list.
+and the ERR_INVALID_STATE validation failures; see `add` for the full option list.
 
 Example:
 
@@ -311,7 +310,7 @@ Stops the devices previously registered with add/use and deletes them;
 records still queued on an asynchronous device (file, syslog, event) may be
 dropped, so a caller that needs them must let the device write first. Device
 management is [process](process.md)-wide and is not available in worker threads (Error
-20009).
+20009, code `ERR_CONSOLE_NOT_AVAILABLE`).
 
 --------------------------
 ### log
@@ -351,8 +350,7 @@ Parameters:
 
 The lowest standard level, useful when `loglevel` is raised to DEBUG to trace
 execution. The record goes to stdout and accepts the same printf-like
-template as `log`. Level DEBUG(7). Node.js treats [console.debug](console.md#debug) as an alias
-of [console.log](console.md#log), while fibjs keeps a separate level that can be filtered.
+template as `log`. Level DEBUG(7).
 
 --------------------------
 ### info
@@ -365,8 +363,7 @@ static console.info(...args);
 Parameters:
 * args: ..., optional argument list
 
-Records a general message and writes it to stdout. Identical to `log`; the
-name follows the Node.js console surface. Level INFO(6).
+Records a general message and writes it to stdout. Identical to `log`. Level INFO(6).
 
 --------------------------
 ### notice
@@ -381,7 +378,7 @@ Parameters:
 
 Records a normal but significant message; less severe than WARN and more
 important than INFO. Written to stdout and filtered by `loglevel`. Level
-NOTICE(5); this is a fibjs extension, Node.js has no [console.notice](console.md#notice).
+NOTICE(5); this is an extension of the console [object](../../object/ifs/object.md).
 
 --------------------------
 ### warn
@@ -395,7 +392,7 @@ Parameters:
 * args: ..., optional argument list
 
 Records a warning and writes it to stderr, because WARN(4) is one of the
-error levels. Level WARN(4); Node.js [console.warn](console.md#warn) also writes to stderr.
+error levels. Level WARN(4).
 
 --------------------------
 ### warning
@@ -409,8 +406,7 @@ Parameters:
 * args: ..., optional argument list
 
 Records a warning and writes it to stderr. Identical to `warn`, kept as a
-separate name for code that reads better with the long form; Node.js has no
-[console.warning](console.md#warning).
+separate name for code that reads better with the long form.
 
 --------------------------
 ### error
@@ -453,7 +449,7 @@ Parameters:
 * args: ..., optional argument list
 
 Records a critical condition and writes it to stderr; identical to `crit`.
-Level CRIT(2); Node.js has no [console.critical](console.md#critical).
+Level CRIT(2).
 
 --------------------------
 ### alert
@@ -468,7 +464,6 @@ Parameters:
 
 Records the most severe condition at ALERT(1) and writes it to stderr; it is
 the highest severity level, meant for conditions that need immediate action.
-Node.js has no [console.alert](console.md#alert).
 
 --------------------------
 ### trace
@@ -512,8 +507,8 @@ stdout; options are the inspect options: `colors` (default true, ANSI is
 emitted when the terminal supports color), `depth` (default 2, null means
 unlimited), `table` (render an array of records as a table), `fields`,
 `encode_string`, `maxArrayLength` (default 100) and `maxStringLength`
-(default 10000). Unknown options are ignored. Node.js [console.dir](console.md#dir) uses its
-own renderer, while fibjs delegates to [util.inspect](util.md#inspect), so keys and strings are
+(default 10000). Unknown options are ignored. The rendering delegates to
+[util.inspect](util.md#inspect), so keys and strings are
 quoted and the layout follows it.
 
 Example:
@@ -560,12 +555,12 @@ console.table([{
 
 ```JavaScript
 static console.table(Value obj,
-    Array fields);
+    String fields[]);
 ```
 
 Parameters:
 * obj: Value, the [object](../../object/ifs/object.md) to display
-* fields: Array, the fields to display
+* fields[]: String, the fields to display
 
 Same as `table(Value obj)`, but only the columns listed in `fields` are
 shown, in that order; the `(index)` column is always kept and a missing
@@ -705,8 +700,8 @@ Parameters:
 
 Stores the current time under `label` in a [process](process.md)-wide map shared by all
 isolates; starting an existing label silently restarts it and no warning is
-printed, unlike Node.js which warns about duplicates. The default label is
-`"time"` while Node.js uses `"default"`. `timeElapse` samples the timer and
+printed. The default label is
+`"time"`. `timeElapse` samples the timer and
 `timeEnd` stops it; both print `label: <elapsed>ms` at INFO level.
 
 Example:
@@ -732,8 +727,7 @@ Parameters:
 Outputs `label: <elapsed>ms` at INFO level on stdout, with up to 10
 significant digits; the timer keeps running, so it can be sampled repeatedly
 before timeEnd. A label that was never started is treated as zero, so the
-printed value is huge instead of an error or warning (Node.js has no such
-member).
+printed value is huge instead of an error or warning.
 
 Example:
 
@@ -756,8 +750,7 @@ Parameters:
 
 Outputs `label: <elapsed>ms` at INFO level on stdout and removes the label,
 so `time` can start it again afterwards. Stopping a label that was never
-started measures from zero and prints a huge value; no warning is emitted,
-while Node.js warns about the missing label.
+started measures from zero and prints a huge value; no warning is emitted.
 
 Example:
 
@@ -767,6 +760,127 @@ let data = 0;
 for (let i = 0; i < 1000; i++) data += i;
 console.timeEnd('load'); // load: <elapsed>ms
 ```
+
+--------------------------
+### timeLog
+**Prints the value of a timer without stopping it, plus extra data**
+
+```JavaScript
+static console.timeLog(String label = "time",
+    ...args);
+```
+
+Parameters:
+* label: String, the timer label, defaults to "time"
+* args: ..., additional values printed after the elapsed time
+
+Same as `timeElapse`, with the remaining arguments appended to the line; the
+timer keeps running, so it can be sampled repeatedly before `timeEnd`. This is
+the Node.js `console.timeLog` name for the fibjs `timeElapse` behaviour, and it
+shares the [process](process.md)-wide timer table with `time`/`timeEnd`.
+
+Example — sample a running timer with context:
+
+```JavaScript
+console.time('import');
+console.timeLog('import', 'phase 1'); // import: <elapsed>ms phase 1
+console.timeEnd('import');
+```
+
+--------------------------
+### count
+**Increments the counter under a label and prints it**
+
+```JavaScript
+static console.count(String label = "default");
+```
+
+Parameters:
+* label: String, the counter label, defaults to "default"
+
+Stores the count in the [process](process.md)-wide table shared with `countReset` and writes
+`label: <count>` at INFO level. The default label is `"default"`. Unlike the
+[timers](timers.md) of a `Console` instance, this table is shared by every caller in the
+[process](process.md), matching the [module](module.md)-level timer behaviour.
+
+Example — count the occurrences of a branch:
+
+```JavaScript
+console.count('items'); // items: 1
+console.count('items'); // items: 2
+```
+
+--------------------------
+### countReset
+**Resets the counter under a label**
+
+```JavaScript
+static console.countReset(String label = "default");
+```
+
+Parameters:
+* label: String, the counter label, defaults to "default"
+
+Removes the [process](process.md)-wide counter, so the next `count` with the same label
+prints 1. Resetting an unknown label prints a warning at WARN level, matching
+Node.js.
+
+Example — restart a counter:
+
+```JavaScript
+console.count('items'); // items: 1
+console.countReset('items');
+console.count('items'); // items: 1
+```
+
+--------------------------
+### group
+**Increases the indentation and prints the arguments**
+
+```JavaScript
+static console.group(...args);
+```
+
+Parameters:
+* args: ..., the values printed as the group heading
+
+Outputs the arguments at INFO level and adds two columns to the indentation of
+every following line, which lasts until the matching `groupEnd`. The indentation
+is [process](process.md)-wide, like the [module](module.md)-level [timers](timers.md).
+
+Example — indent a block of output:
+
+```JavaScript
+console.group('request');
+console.log('path: /');
+console.groupEnd();
+```
+
+--------------------------
+### groupCollapsed
+**Increases the indentation without collapsing the group**
+
+```JavaScript
+static console.groupCollapsed(...args);
+```
+
+Parameters:
+* args: ..., the values printed as the group heading
+
+Identical to `group`: fibjs has no collapsible console, so the two members
+behave the same.
+
+--------------------------
+### groupEnd
+**Decreases the indentation by one level**
+
+```JavaScript
+static console.groupEnd();
+```
+
+The counterpart of `group`/`groupCollapsed`; at indentation zero the call does
+nothing. Node.js prints a warning in that case, which this implementation does
+not.
 
 ## Static Properties
         

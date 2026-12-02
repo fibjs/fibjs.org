@@ -7,7 +7,7 @@ A suite is a callable [object](../../object/ifs/object.md) collected by the [tes
 and `test.describe` (destructuring `suite`/`describe` from `[test](test.md)` or `node:[test](test.md)` also
 returns it); there is no standalone `test_suite` builtin, `require('test_suite')` throws
 MODULE_NOT_FOUND. Cases and hooks are declared in the suite body, and the body runs at
-execution time, so an async body is awaited before its cases are collected.
+execution time, so a promise or thenable it returns is awaited before its cases are collected.
 
 Main capabilities:
 
@@ -22,15 +22,15 @@ Concepts:
 - **Title [path](path.md)**: the report prints the title [path](path.md) from the root suite to the case,
   indented two spaces per nesting level; the failure list repeats the full [path](path.md).
 - **Suite body timing**: the body runs when the suite is reached during the run, not when
-  it is declared, and its cases are registered at that moment; an async body is awaited
-  (see the [test](test.md) [module](module.md) for the fiber model).
-- **Options**: the options [object](../../object/ifs/object.md) supports `skip`, `todo` and `only` with the literal
-  `true`; any other value is ignored, exactly as for cases.
+  it is declared, and its cases are registered at that moment; a promise or thenable it
+  returns is awaited (see the [test](test.md) [module](module.md) for the fiber model).
+- **Options**: the options [object](../../object/ifs/object.md) supports `skip`, `todo` and `only`; a mark counts as set
+  when its value is neither `undefined` nor `false` (`{ skip: '' }` therefore marks), exactly
+  as for cases.
 - **Hooks**: suites do not declare their own hooks; `before`/`after`/`beforeEach`/
   `afterEach` from the [test](test.md) [module](module.md) attach to the suite that is being collected.
 - **`todo` suites**: a todo suite is counted in the todo total, but its body is still
   executed and its cases still run and can fail the run; a skip suite is pruned entirely.
-  This differs from Node.js, where a todo suite silences its subtree.
 
 Import:
 
@@ -77,7 +77,7 @@ describe('disabled area', () => {
 
 Notes:
 
-- `describe`/`suite` return undefined; unlike Node.js they do not return a promise,
+- `describe`/`suite` return undefined (not a promise),
   because the suite body is collected during the run rather than awaited at the call site.
 - A suite marked `todo` with a body is counted in the todo total while its cases still run;
   prefer `it.todo`/`todo(name)` for planned cases that must not run.
@@ -100,8 +100,8 @@ Parameters:
 is the same as `describe(name, block)` and nests inside any enclosing suite
 
 The body declares cases and nested suites through the [test](test.md) [module](module.md) functions; it runs
-when the suite is reached during the run and its result promise is awaited. Returning
-nothing is the common form.
+when the suite is reached during the run and a promise or thenable it returns is awaited.
+Returning nothing is the common form.
 
 Example — a suite groups cases under a title:
 
@@ -132,7 +132,7 @@ Parameters:
 * options: Object, the suite options: { skip, todo, only }
 * block: Function(), the suite body
 
-each taking effect only when it is the literal `true`
+each counting as set when its value is neither `undefined` nor `false`
 
 The options form is the base of `skip`, `only` and `todo`; see the two-argument form for
 the body semantics. A skipped suite is pruned, a selected suite keeps its direct
@@ -207,8 +207,7 @@ Parameters:
 * name: String, the suite title shown in the report
 * block: Function(), the suite body, executed with its cases running normally
 
-executed and its cases still run, which differs from Node.js where a todo suite
-silences its subtree
+executed and its cases still run
 
 `suite.todo(name, block)` and `describe.todo(name, block)` are the same call; prefer
 `it.todo`/`todo(name)` for planned cases that must not run.

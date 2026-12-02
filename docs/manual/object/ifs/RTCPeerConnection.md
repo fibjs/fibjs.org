@@ -207,7 +207,7 @@ digraph {
 
     object [tooltip="object", URL="object.md", label="{object|toString()\ltoJSON()\l}"];
     EventEmitter [tooltip="EventEmitter", URL="EventEmitter.md", label="{EventEmitter|new EventEmitter()\l|EventEmitter\l|addAbortListener()\lonce()\lon()\l|defaultMaxListeners\l|on()\laddListener()\laddEventListener()\lprependListener()\lonce()\lprependOnceListener()\loff()\lremoveListener()\lremoveEventListener()\lremoveAllListeners()\lsetMaxListeners()\lgetMaxListeners()\llisteners()\lrawListeners()\llistenerCount()\leventNames()\lemit()\l}"];
-    RTCPeerConnection [tooltip="RTCPeerConnection", fillcolor="lightgray", id="me", label="{RTCPeerConnection|new RTCPeerConnection()\l|connectionState\liceConnectionState\liceGatheringState\llocalDescription\lremoteDescription\lremoteFingerprint\lsignalingState\l|createDataChannel()\lsetLocalDescription()\lsetRemoteDescription()\laddIceCandidate()\lcreateOffer()\lcreateAnswer()\lgetStats()\lclose()\l|event connectionstatechange\levent datachannel\levent icecandidate\levent iceconnectionstatechange\levent icegatheringstatechange\levent localdescription\levent signalingstatechange\levent track\l}"];
+    RTCPeerConnection [tooltip="RTCPeerConnection", fillcolor="lightgray", id="me", label="{RTCPeerConnection|new RTCPeerConnection()\l|connectionState\liceConnectionState\liceGatheringState\llocalDescription\lremoteDescription\lremoteFingerprint\lsignalingState\l|createDataChannel()\lsetLocalDescription()\lsetRemoteDescription()\laddIceCandidate()\lcreateOffer()\lcreateAnswer()\lgetStats()\lclose()\l|event connectionstatechange\levent datachannel\levent icecandidate\levent iceconnectionstatechange\levent icegatheringstatechange\levent localdescription\levent signalingstatechange\levent secure\levent track\l}"];
 
     object -> EventEmitter [dir=back];
     EventEmitter -> RTCPeerConnection [dir=back];
@@ -220,11 +220,11 @@ digraph {
 **constructs a new WebRTC connection [object](object.md) and initializes the basic parameters**
 
 ```JavaScript
-new RTCPeerConnection(Object options = {});
+new RTCPeerConnection((String certificateType, String iceTransportPolicy, (required String | String[] urls, String username, String credential) iceServers[], Integer maxMessageSize, Boolean enableIceUdpMux, Boolean disableFingerprintVerification, String bindAddress, Integer port, String iceUfrag, String icePwd, String certPem, String keyPem, String keyPass) options = {});
 ```
 
 Parameters:
-* options: Object, initialization parameters
+* options: (String certificateType, String iceTransportPolicy, (required String|String[] urls, String username, String credential) iceServers[], Integer maxMessageSize, Boolean enableIceUdpMux, Boolean disableFingerprintVerification, String bindAddress, Integer port, String iceUfrag, String icePwd, String certPem, String keyPem, String keyPass), initialization parameters
 
 Creates the underlying peer connection immediately: the DTLS certificate and the ICE agent
 are prepared at construction, before any description exists. The options [object](object.md) accepts the
@@ -235,11 +235,11 @@ options supports the following options:
 ```JavaScript
 // fragment: options
 ({
-    "certificateType": "ecdsa", // 'default' | 'ecdsa' (default) | 'rsa'; unknown -> 20024
-    "iceTransportPolicy": "all", // 'all' (default) | 'relay'; unknown -> 20024
+    "certificateType": "ecdsa", // 'default' | 'ecdsa' (default) | 'rsa'; unknown -> ERR_INVALID_STATE
+    "iceTransportPolicy": "all", // 'all' (default) | 'relay'; unknown -> ERR_INVALID_STATE
     "iceServers": [], // [{ urls: 'stun:host:port', username: '', credential: '' }]
     "maxMessageSize": 262144, // largest SCTP message accepted from the peer
-    "enableIceUdpMux": false, // multiplex ICE and DTLS on one UDP port (rtc.listen)
+    "enableIceUdpMux": false, // multiplex ICE and DTLS on one UDP port (used by RTCListener)
     "disableFingerprintVerification": false, // skip DTLS verification (insecure, tests only)
     "bindAddress": "", // local address to bind, empty binds every interface
     "port": 0, // fixed local UDP port, 0 uses the ephemeral range
@@ -262,7 +262,10 @@ interfaces used for candidate gathering.
 together: giving only one of them, or material that cannot be read, aborts the [process](../../module/ifs/process.md) in the
 underlying library instead of raising a JavaScript error. `iceUfrag`/`icePwd` override the
 generated ICE credentials and are needed when answering a peer whose description is built by
-the application itself (see [rtc.listen](../../module/ifs/rtc.md#listen)).
+the application itself (see [RTCListener](RTCListener.md)). Supplying both disables the automatic negotiation:
+`createOffer()` generates the offer and `setRemoteDescription()` generates the answer, both
+with the forced credentials, so a later renegotiation of the same connection is not started
+automatically.
 
 ## Static Methods
         
@@ -510,12 +513,12 @@ not reset the signaling state.
 
 ```JavaScript
 RTCDataChannel RTCPeerConnection.createDataChannel(String label,
-    Object options = {});
+    (Boolean ordered, Integer maxPacketLifeTime, Integer maxRetransmits, String protocol, Boolean negotiated, Integer id) options = {});
 ```
 
 Parameters:
 * label: String, channel name
-* options: Object, channel parameters
+* options: (Boolean ordered, Integer maxPacketLifeTime, Integer maxRetransmits, String protocol, Boolean negotiated, Integer id), channel parameters
 
 Returns:
 * [RTCDataChannel](RTCDataChannel.md), returns the created channel [object](object.md)
@@ -538,10 +541,10 @@ options supports the following options:
 })
 ```
 
-The standard treats `maxPacketLifeTime` and `maxRetransmits` as mutually exclusive; fibjs
-forwards both when both are given and the library applies its own precedence. An explicit
-`id` is returned by `RTCDataChannel.id` immediately, while a channel without one reports
-65535 until the id is negotiated. Wrong option [types](../../module/ifs/types.md) throw 20005.
+The standard treats `maxPacketLifeTime` and `maxRetransmits` as mutually exclusive; giving
+both throws ERR_INVALID_ARG_VALUE instead of picking one. An explicit `id` is returned by
+`RTCDataChannel.id` immediately, while a channel without one reports 65535 until the id is
+negotiated. Wrong option [types](../../module/ifs/types.md) throw 20005.
 
 Example — create a channel and inspect it before the connection starts:
 
@@ -584,16 +587,17 @@ RTCPeerConnection.setLocalDescription(RTCSessionDescription | Object description
 Parameters:
 * description: [RTCSessionDescription](RTCSessionDescription.md) | Object, the session description
 
-Applies the local description of the session. Only an `offer` has an effect: the library
-takes the offer created by `createOffer`, announces it to the peer and starts gathering
-candidates, and the `sdp` field of the argument is not re-parsed. An `answer` or `pranswer`
-resolves without changing anything, because the library creates and applies the answer when
-the remote offer is set. Applying an offer to a connection with nothing to negotiate (no
-data channel or track) rejects with 20024.
+Applies the local description of the session. An `offer` announces the offer created by
+`createOffer` to the peer and starts gathering candidates, and the `sdp` field of the
+argument is not re-parsed. An `answer` or `pranswer` resolves without changing anything,
+because the library creates and applies the answer when the remote offer is set. A
+`rollback` cancels a pending local offer and returns the connection to `stable`, as in the
+standard. Applying an offer to a connection with nothing to negotiate (no data channel or
+track) rejects with ERR_INVALID_STATE.
 
 The description may be an [RTCSessionDescription](RTCSessionDescription.md) [object](object.md), or a plain [object](object.md) with the same
 `type` and `sdp` fields, which is converted through the [RTCSessionDescription](RTCSessionDescription.md) constructor
-(both fields are then required).
+(`sdp` defaults to an empty string, which is what a `rollback` needs).
 
 --------------------------
 ### setRemoteDescription
@@ -610,7 +614,7 @@ Applies the description received from the peer: the SDP is parsed and its ICE cr
 DTLS fingerprint and media lines are taken over by the connection. A remote description also
 installs a hold on the [process](../../module/ifs/process.md), so the connection keeps running until `close()` is called.
 A description without an ICE user fragment, or text that is not a valid SDP, rejects with
-20024.
+ERR_INVALID_STATE.
 
 The description may be an [RTCSessionDescription](RTCSessionDescription.md) [object](object.md), or a plain [object](object.md) with the same
 `type` and `sdp` fields, which is converted through the [RTCSessionDescription](RTCSessionDescription.md) constructor
@@ -628,15 +632,20 @@ Parameters:
 * candidate: [RTCIceCandidate](RTCIceCandidate.md) | Object, the ICE candidate
 
 Passes one candidate of the peer to the ICE agent. The candidate string is validated and a
-remote description must already be set, otherwise the call rejects with 20024 - candidates
+remote description must already be set, otherwise the call rejects with ERR_INVALID_STATE - candidates
 that arrive early must be queued by the application until the description is applied. The
 value is copied out of the argument, so both the [RTCIceCandidate](RTCIceCandidate.md) class and the plain objects
 delivered by the `icecandidate` event are accepted; the latter already carry `transport`,
 `address` and `port`.
 
+A candidate [object](object.md) without a usable `candidate` string (an empty [object](object.md), `{ candidate: '' }`
+or `{ candidate: null }`) is the end-of-candidates marker of the standard: it resolves
+without adding anything, which is how a peer that finished gathering is signaled. A real
+candidate needs no `sdpMid`: the media line of the remote description is applied by the
+library, and the `sdpMLineIndex` field of the standard is ignored.
+
 The candidate may be an [RTCIceCandidate](RTCIceCandidate.md) [object](object.md), or a plain [object](object.md) with the same `candidate`
-and `sdpMid` fields, which is converted through the [RTCIceCandidate](RTCIceCandidate.md) constructor (both fields
-are then required, and the MDN `sdpMLineIndex` field is ignored).
+and `sdpMid` fields, which is converted through the [RTCIceCandidate](RTCIceCandidate.md) constructor.
 
 --------------------------
 ### createOffer
@@ -693,7 +702,7 @@ Returns:
 * NMap, returns the statistics
 
 Resolves with an NMap - a Map subclass, so use `size`, `get(id)` and `entries()` rather than
-property access - that holds four plain objects:
+property access - that holds four plain objects once a candidate pair is selected:
    - `RTCIceCandidate_<local id>` - the selected local candidate, `type: 'localcandidate'`,
      with `candidateType`, `ip` and `port`;
    - `RTCIceCandidate_<remote id>` - the selected remote candidate, `type: 'remotecandidate'`;
@@ -707,10 +716,11 @@ Every entry also carries `id`, `type` and a `timestamp` in milliseconds. The cou
 at 0 and grow with the traffic; the round-trip times are 0 until the first connectivity check
 completes.
 
-A candidate pair must have been selected before the call: invoking this method before
-`connectionState` becomes `connected` aborts the [process](../../module/ifs/process.md) inside the underlying library (an
-uncaught C++ `std::bad_optional_access` that JavaScript cannot catch), so call it only after
-the connection is up.
+Before a candidate pair is selected - that is before `connectionState` reaches `connected` -
+the report still resolves with the single `RTCTransport_0_1` entry, without the candidate
+entries and without `selectedCandidatePairId`, mirroring the standard where a report exists
+from the start and only the selected pair is absent. Poll it or call it from the
+`connectionstatechange` handler once the connection is up to read the full report.
 
 Example — inspect the statistics of a connected pair:
 
@@ -809,11 +819,11 @@ for the dispatch order.
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object RTCPeerConnection.on(Object map);
+Object RTCPeerConnection.on(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -853,22 +863,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(ev, func), provided for Node.js compatibility.
+Alias of on(ev, func).
 
 --------------------------
 **Appends several event handlers to the emitter**
 
 ```JavaScript
-Object RTCPeerConnection.addListener(Object map);
+Object RTCPeerConnection.addListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of on(map), provided for Node.js compatibility.
+Alias of on(map).
 
 --------------------------
 ### addEventListener
@@ -953,11 +963,11 @@ emitter.emit('order'); // prepend, then on
 **Inserts several event handlers at the front of the queue**
 
 ```JavaScript
-Object RTCPeerConnection.prependListener(Object map);
+Object RTCPeerConnection.prependListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -990,11 +1000,11 @@ holds the original. See Example 2 in the class documentation.
 **Appends several one-shot event handlers to the emitter**
 
 ```JavaScript
-Object RTCPeerConnection.once(Object map);
+Object RTCPeerConnection.once(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1025,11 +1035,11 @@ removed before its invocation.
 **Inserts several one-shot event handlers at the front of the queue**
 
 ```JavaScript
-Object RTCPeerConnection.prependOnceListener(Object map);
+Object RTCPeerConnection.prependOnceListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1091,11 +1101,11 @@ console.log(emitter.emit('data')); // false
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object RTCPeerConnection.off(Object map);
+Object RTCPeerConnection.off(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
@@ -1120,7 +1130,7 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev, func), provided for Node.js compatibility.
+Alias of off(ev, func).
 
 --------------------------
 **Removes all event handlers of one event**
@@ -1135,22 +1145,22 @@ Parameters:
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(ev), provided for Node.js compatibility.
+Alias of off(ev).
 
 --------------------------
 **Removes several event handlers from the emitter**
 
 ```JavaScript
-Object RTCPeerConnection.removeListener(Object map);
+Object RTCPeerConnection.removeListener(EventMap map);
 ```
 
 Parameters:
-* map: Object, the event mapping; [object](object.md) property names are used as event names
+* map: [EventMap](../../object/ifs/EventMap.md), the event mapping; [object](object.md) property names are used as event names
 
 Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
-Alias of off(map), provided for Node.js compatibility.
+Alias of off(map).
 
 --------------------------
 ### removeEventListener
@@ -1204,8 +1214,7 @@ Returns:
 * Object, returns the event [object](object.md) itself for chaining
 
 An empty array — including the no-argument call, because the parameter defaults to [] —
-clears every string-keyed event; symbol-keyed listeners are left in place, unlike Node.js
-which removes them too. A non-empty array clears each named event as
+clears every string-keyed event; symbol-keyed listeners are left in place. A non-empty array clears each named event as
 removeAllListeners(ev) does.
 
 Example — clearing selected events and the whole emitter:
@@ -1227,32 +1236,57 @@ console.log(emitter.eventNames().length); // 0
 
 --------------------------
 ### setMaxListeners
-**Stores a per-emitter listener limit**
+**Stores the listener limit of the emitter**
 
 ```JavaScript
-RTCPeerConnection.setMaxListeners(Integer n);
+EventEmitter RTCPeerConnection.setMaxListeners(Integer n,
+    Value event = undefined);
 ```
 
 Parameters:
-* n: Integer, the number of events
+* n: Integer, the listener limit
+* event: Value, the event name reported with the limit; the limit stays emitter-wide
 
-The value is reported by getMaxListeners() and is otherwise informational: fibjs never warns
-when the number of listeners exceeds it. This member exists for Node.js compatibility. A
-negative value throws; 0 is accepted and stored as-is, while Node.js treats 0 as unlimited.
+Returns:
+* [EventEmitter](EventEmitter.md), returns the current emitter [object](object.md)
+
+The limit is emitter-wide and is also enforced: adding a listener past it emits a
+`MaxListenersExceededWarning` through `process.emitWarning`, once per event name, which
+is how Node makes a leaking emitter visible. A negative value throws a RangeError
+(`ERR_OUT_OF_RANGE`); `0` disables the warning and `Infinity` never reaches it.
+
+The second argument is the event name Node accepts for diagnostics; like Node, the limit
+it stores is still emitter-wide, so every `getMaxListeners(name)` returns the same value.
+
+Example — a limit that actually warns:
+
+```JavaScript
+const events = require('events');
+
+const emitter = new events.EventEmitter();
+emitter.setMaxListeners(1);
+process.on('warning', (w) => console.log(w.name));
+emitter.on('x', () => {});
+emitter.on('x', () => {}); // MaxListenersExceededWarning
+```
 
 --------------------------
 ### getMaxListeners
 **Returns the listener limit of the emitter**
 
 ```JavaScript
-Integer RTCPeerConnection.getMaxListeners();
+Integer RTCPeerConnection.getMaxListeners(Value event = undefined);
 ```
+
+Parameters:
+* event: Value, the event name Node accepts; the answer is the same for every name
 
 Returns:
 * Integer, returns the default limit
 
 Returns the value set by setMaxListeners(), or the [process](../../module/ifs/process.md)-wide defaultMaxListeners (10)
-when no explicit value was set.
+when no explicit value was set. The optional event name is accepted for Node
+compatibility and does not change the answer.
 
 --------------------------
 ### listeners
@@ -1364,7 +1398,7 @@ Returns:
 * Array, returns the array of event names
 
 Only string-keyed events are reported; symbol-keyed events are omitted and numeric event
-names are returned as numbers (Node.js also reports symbol events).
+names are returned as numbers.
 
 --------------------------
 ### emit
@@ -1480,15 +1514,16 @@ event RTCPeerConnection.icecandidate(Object ev);
 ```
 
 Parameters:
-* ev: Object, the event [object](object.md), carrying the candidate
+* ev: Object, the event [object](object.md), carrying the candidate or a null candidate at the end
 
 Fired for every candidate gathered for the local end, in the order the interfaces are
 enumerated. The event [object](object.md) carries the candidate in its `candidate` property as a plain
 [object](object.md) with the fields `candidate`, `sdpMid`, `priority`, `type` and, once the candidate is
 resolved, `transport`, `address` and `port`. It is not an [RTCIceCandidate](RTCIceCandidate.md) instance, although
-the constructor accepts it: `new [rtc.RTCIceCandidate](../../module/ifs/rtc.md#RTCIceCandidate)(ev.candidate)` works. Use
-`iceGatheringState === 'complete'` or a timeout to detect the end of gathering, because
-fibjs never delivers an end-of-candidates event.
+the constructor accepts it: `new [rtc.RTCIceCandidate](../../module/ifs/rtc.md#RTCIceCandidate)(ev.candidate)` works. When gathering
+completes, one more event is delivered with a `null` candidate, the end-of-candidates marker
+of the standard, so a signaling loop that forwards every candidate can forward it as
+`{ candidate: '' }` and stop looking at `iceGatheringState`.
 
 --------------------------
 ### iceconnectionstatechange
@@ -1551,6 +1586,23 @@ Parameters:
 Fired for every transition of `signalingState`, for example when a local offer moves the
 connection to `have-local-offer` and the remote answer returns it to `stable`. The event
 [object](object.md) carries the new state in its `state` property.
+
+--------------------------
+### secure
+**DTLS handshake completion event**
+
+```JavaScript
+event RTCPeerConnection.secure(Object ev);
+```
+
+Parameters:
+* ev: Object, the event [object](object.md), carrying the peer certificate fingerprint
+
+Fired once, when the connection first reaches the `connected` state and the DTLS handshake
+has completed. The event [object](object.md) carries the fingerprint of the peer certificate in its
+`fingerprint` property, in the same shape as `remoteFingerprint`. For a connection accepted
+by an [RTCListener](RTCListener.md) this is the first point where the peer identity is available, because the
+synthetic offer used to bootstrap the connection cannot carry it.
 
 --------------------------
 ### track
